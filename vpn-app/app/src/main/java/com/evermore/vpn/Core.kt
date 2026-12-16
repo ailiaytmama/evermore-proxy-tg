@@ -72,6 +72,8 @@ object Prefs {
     /** true — Xray (основной, умеет дробить пакеты), false — встроенный Shadowsocks */
     fun useXray(c: Context) = sp(c).getBoolean("xray3", true)
     fun setUseXray(c: Context, v: Boolean) = sp(c).edit().putBoolean("xray3", v).apply()
+    fun advanced(c: Context) = sp(c).getBoolean("advanced", false)
+    fun setAdvanced(c: Context, v: Boolean) = sp(c).edit().putBoolean("advanced", v).apply()
     fun frag(c: Context) = sp(c).getBoolean("frag", true)
     fun setFrag(c: Context, v: Boolean) = sp(c).edit().putBoolean("frag", v).apply()
     fun mux(c: Context) = sp(c).getBoolean("mux", false)

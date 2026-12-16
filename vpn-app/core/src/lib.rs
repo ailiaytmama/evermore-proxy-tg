@@ -348,8 +348,7 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         if !ok {
             log::error!("Сервер не ответил на три проверки подряд");
             SELFTEST.store(0, Ordering::Relaxed);
-            return;
-        }
+        } else {
         tokio::time::sleep(Duration::from_secs(4)).await;
         match tokio::time::timeout(Duration::from_secs(10), selftest_big_first()).await {
             Ok(Ok(ms)) => log::info!("Тест «большой пакет»: OK, {ms} мс"),
@@ -358,6 +357,20 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         }
         let (got, ms) = selftest_download().await;
         log::info!("Тест «скачивание 300 КБ»: получено {} КБ за {} мс", got / 1024, ms);
+        }
+        // Дальше тихо перепроверяем раз в минуту, чтобы значок показывал
+        // текущее состояние, а не результат первых секунд.
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let r = tokio::time::timeout(Duration::from_secs(8), selftest_once()).await;
+            match r {
+                Ok(Ok(ms)) => SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed),
+                _ => {
+                    log::warn!("Плановая проверка: сервер не ответил");
+                    SELFTEST.store(0, Ordering::Relaxed);
+                }
+            }
+        }
     });
 
     match &srv {

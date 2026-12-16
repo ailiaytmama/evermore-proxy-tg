@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -29,22 +31,32 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Светлая бело-серая палитра; акцент — цвет шерсти волка. */
+/** Палитра подстраивается под тему телефона: светлая бело-серая или тёмная графитовая. */
 object Palette {
-    val bgTop = Color(0xFFFBFCFE)
-    val bgBottom = Color(0xFFE6EAF1)
-    val ice = Color(0xFFBFD6FF)
-    val lavender = Color(0xFFDCD2FF)
-    val mint = Color(0xFFCFF1EC)
-    val peach = Color(0xFFFFE1D6)
-    val text = Color(0xFF1A2030)
-    val textDim = Color(0xFF667085)
-    val fur = Color(0xFF5C6C88)
-    val furDark = Color(0xFF3A4560)
-    val good = Color(0xFF1F9D68)
-    val warn = Color(0xFFD08A12)
-    val bad = Color(0xFFE0485F)
-    val shadow = Color(0xFF7C8AA5)
+    var dark by mutableStateOf(false)
+    private fun c(light: Long, night: Long) = Color(if (dark) night else light)
+    val bgTop get() = c(0xFFFBFCFE, 0xFF171C27)
+    val bgBottom get() = c(0xFFE6EAF1, 0xFF0B0E14)
+    val ice get() = c(0xFFBFD6FF, 0xFF2A4A86)
+    val lavender get() = c(0xFFDCD2FF, 0xFF3E3478)
+    val mint get() = c(0xFFCFF1EC, 0xFF1B4C48)
+    val peach get() = c(0xFFFFE1D6, 0xFF4E2F2B)
+    val text get() = c(0xFF1A2030, 0xFFE9EDF5)
+    val textDim get() = c(0xFF667085, 0xFF98A2B6)
+    val fur get() = c(0xFF5C6C88, 0xFF8C9BB8)
+    val furDark get() = c(0xFF3A4560, 0xFF4B5979)
+    val good get() = c(0xFF1F9D68, 0xFF3DD68C)
+    val warn get() = c(0xFFD08A12, 0xFFF0B43C)
+    val bad get() = c(0xFFE0485F, 0xFFFF6B80)
+    val shadow get() = c(0xFF7C8AA5, 0xFF000000)
+    /** заливка стекла */
+    val glass get() = c(0xFFFFFFFF, 0xFF2A3243)
+    /** блик и светлая кромка */
+    val highlight get() = Color.White.copy(alpha = if (dark) 0.10f else 0.55f)
+    val rimLight get() = Color.White.copy(alpha = if (dark) 0.22f else 0.95f)
+    val rimDim get() = if (dark) Color(0x33000000) else Color(0x59B8C1D1)
+    val trackOff get() = c(0xFFD5DBE5, 0xFF3A4253)
+    val bar get() = if (dark) Color(0x33FFFFFF) else Color(0x99FFFFFF)
 }
 
 /** Светлый «жидкий» фон: мягкие пастельные пятна медленно плавают. */
@@ -90,7 +102,7 @@ fun LiquidBackground(energy: Float, content: @Composable BoxScope.() -> Unit) {
 fun Glass(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(28.dp),
-    tint: Color = Color.White,
+    tint: Color = Palette.glass,
     strength: Float = 1f,
     elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit
@@ -108,7 +120,7 @@ fun Glass(
                 drawContent()
                 drawOval(
                     brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
+                        listOf(Palette.highlight, Color.Transparent),
                         startY = 0f, endY = size.height * 0.45f
                     ),
                     topLeft = Offset(size.width * 0.06f, -size.height * 0.20f),
@@ -119,10 +131,10 @@ fun Glass(
                 1.dp,
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.95f),
-                        Color(0xFFB8C1D1).copy(alpha = 0.35f),
-                        Color(0xFFB8C1D1).copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.80f)
+                        Palette.rimLight,
+                        Palette.rimDim,
+                        Palette.rimDim,
+                        Palette.rimLight
                     ),
                     start = Offset.Zero, end = Offset.Infinite
                 ),

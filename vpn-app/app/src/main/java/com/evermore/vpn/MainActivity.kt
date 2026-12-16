@@ -65,6 +65,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -106,15 +112,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         )
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {
+            val dark = isSystemInDarkTheme()
+            Palette.dark = dark
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 EvermoreScreen(onToggle = { toggle() })
             }
         }
@@ -135,6 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EvermoreScreen(onToggle: () -> Unit) {
     val ctx = LocalContext.current
@@ -157,6 +166,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     var pinging by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showLog by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(Prefs.advanced(ctx)) }
     var useXray by remember { mutableStateOf(Prefs.useXray(ctx)) }
     var mux by remember { mutableStateOf(Prefs.mux(ctx)) }
     var frag by remember { mutableStateOf(Prefs.frag(ctx)) }
@@ -193,10 +203,21 @@ fun EvermoreScreen(onToggle: () -> Unit) {
 
                 // ---------- шапка ----------
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Glass(Modifier.size(52.dp), CircleShape, elevation = 6.dp) {
+                    // Долгое нажатие на волка открывает/прячет настройки движка.
+                    Glass(
+                        Modifier.size(52.dp).clip(CircleShape).combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                advanced = !advanced; Prefs.setAdvanced(ctx, advanced)
+                                VpnState.error.value = if (advanced) "Настройки движка открыты" else "Настройки движка скрыты"
+                            }
+                        ),
+                        CircleShape, elevation = 6.dp
+                    ) {
                         Image(
                             painterResource(R.drawable.ic_wolf), contentDescription = null,
-                            modifier = Modifier.align(Alignment.Center).size(50.dp)
+                            colorFilter = ColorFilter.tint(Palette.furDark.takeIf { !Palette.dark } ?: Palette.text),
+                            modifier = Modifier.align(Alignment.Center).size(46.dp)
                         )
                     }
                     Spacer(Modifier.size(12.dp))
@@ -290,7 +311,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     }
                 }
 
-                if (server != null) {
+                if (server != null && advanced) {
                     Glass(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
                             ToggleRow("Движок Xray", if (useXray) "Включён Xray" else "Включён встроенный движок", useXray) {
@@ -534,7 +555,7 @@ private fun UpdateBanner(
                     is Updater.UpdState.Available ->
                         GlassButton("Скачать обновление", Icons.Rounded.ArrowDownward, Modifier.fillMaxWidth()) { onDownload(upd.rel) }
                     is Updater.UpdState.Downloading -> {
-                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(50))) {
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(Palette.bar, RoundedCornerShape(50))) {
                             Box(
                                 Modifier.fillMaxWidth(upd.percent / 100f).height(10.dp)
                                     .background(Brush.horizontalGradient(listOf(Palette.fur, Palette.furDark)), RoundedCornerShape(50))
@@ -567,7 +588,7 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChang
             Modifier.size(width = 50.dp, height = 30.dp)
                 .background(
                     if (checked) Brush.horizontalGradient(listOf(Palette.fur, Palette.furDark))
-                    else Brush.horizontalGradient(listOf(Color(0xFFD5DBE5), Color(0xFFC9D0DC))),
+                    else Brush.horizontalGradient(listOf(Palette.trackOff, Palette.trackOff)),
                     RoundedCornerShape(50)
                 )
         ) {
