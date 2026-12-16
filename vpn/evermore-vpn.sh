@@ -154,10 +154,116 @@ reality_link() {
 show() {
   banner
   reality_link
+  alt_links
   mtg_link
   echo
   printf '%sЭти ссылки = доступ. Дал кому-то — у него есть доступ.\n' "$G3"
   printf 'Отозвать у всех: evermore-vpn rotate   ·   показать снова: evermore-vpn show%s\n' "$R"
+}
+
+
+# ---------------- Альтернативные каналы (если основной режут) ----------------
+#  A) VLESS + XHTTP + Reality (TCP 2053, маскировка под dl.google.com)
+#  B) VLESS + TCP + Reality   (TCP 2083, маскировка под dl.google.com)
+#  C) Hysteria2 + salamander  (UDP 4443, трафик выглядит как случайный шум)
+cmd_alt() {
+  need_root
+  [ -f "$DIR/reality.meta" ] && [ -f "$DIR/xray.json" ] || die "Сначала install"
+  banner
+  mapfile -t m <"$DIR/reality.meta"   # uuid pub sid sni port
+  local uuid="${m[0]}" sid="${m[2]}" sni="${m[3]}" port="${m[4]}"
+  local priv alt_sni="dl.google.com"
+  priv=$(grep -oP '"privateKey": "\K[^"]+' "$DIR/xray.json")
+  [ -n "$priv" ] || die "Не нашёл ключ Reality"
+  say "Пересобираю Xray: основной + XHTTP:2053 + TCP:2083…"
+  cat >"$DIR/xray.json" <<XEOF
+{
+  "log": {"loglevel": "warning"},
+  "inbounds": [
+    {
+      "listen": "0.0.0.0", "port": 443, "protocol": "vless",
+      "settings": {"clients": [{"id": "$uuid", "flow": "xtls-rprx-vision"}], "decryption": "none"},
+      "streamSettings": {"network": "tcp", "security": "reality",
+        "realitySettings": {"dest": "$sni:443", "serverNames": ["$sni"], "privateKey": "$priv", "shortIds": ["$sid"]}},
+      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}
+    },
+    {
+      "listen": "0.0.0.0", "port": 2053, "protocol": "vless",
+      "settings": {"clients": [{"id": "$uuid"}], "decryption": "none"},
+      "streamSettings": {"network": "xhttp", "xhttpSettings": {"path": "/evm", "mode": "auto"},
+        "security": "reality",
+        "realitySettings": {"dest": "$alt_sni:443", "serverNames": ["$alt_sni"], "privateKey": "$priv", "shortIds": ["$sid"]}},
+      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}
+    },
+    {
+      "listen": "0.0.0.0", "port": 2083, "protocol": "vless",
+      "settings": {"clients": [{"id": "$uuid", "flow": "xtls-rprx-vision"}], "decryption": "none"},
+      "streamSettings": {"network": "tcp", "security": "reality",
+        "realitySettings": {"dest": "$alt_sni:443", "serverNames": ["$alt_sni"], "privateKey": "$priv", "shortIds": ["$sid"]}},
+      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}
+    }
+  ],
+  "outbounds": [{"protocol": "freedom"}, {"protocol": "blackhole", "tag": "block"}]
+}
+XEOF
+  chmod 644 "$DIR/xray.json"
+  docker rm -f evermore-xray >/dev/null 2>&1 || true
+  docker run -d --name evermore-xray --restart always --log-opt max-size=5m \
+    -v "$DIR/xray.json:/etc/xray/config.json:ro" \
+    -p "$port:443" -p 2053:2053 -p 2083:2083 "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+
+  say "Поднимаю Hysteria2 (UDP 4443)…"
+  mkdir -p "$DIR/hy"
+  if [ ! -f "$DIR/hy/crt" ]; then
+    openssl req -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+      -keyout "$DIR/hy/key" -out "$DIR/hy/crt" -subj "/CN=www.bing.com" -days 3650 >/dev/null 2>&1
+  fi
+  [ -f "$DIR/hy/pass" ] || head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$DIR/hy/pass"
+  [ -f "$DIR/hy/obfs" ] || head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$DIR/hy/obfs"
+  cat >"$DIR/hy/config.yaml" <<HEOF
+listen: :4443
+tls:
+  cert: /etc/hy/crt
+  key: /etc/hy/key
+auth:
+  type: password
+  password: $(cat "$DIR/hy/pass")
+obfs:
+  type: salamander
+  salamander:
+    password: $(cat "$DIR/hy/obfs")
+masquerade:
+  type: proxy
+  proxy:
+    url: https://www.bing.com
+    rewriteHost: true
+HEOF
+  chmod 755 "$DIR/hy"; chmod 644 "$DIR/hy/"*
+  docker rm -f evermore-hy2 >/dev/null 2>&1 || true
+  docker run -d --name evermore-hy2 --restart always --log-opt max-size=5m \
+    -v "$DIR/hy:/etc/hy:ro" -p 4443:4443/udp \
+    tobyxdd/hysteria server -c /etc/hy/config.yaml >/dev/null
+  echo alt >"$DIR/alt.enabled"
+  open_ports 2053 2083
+  if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 4443/udp >/dev/null; fi
+  sleep 3
+  cmd_status
+  show
+}
+
+alt_links() {
+  [ -f "$DIR/alt.enabled" ] || return 0
+  local ip; ip=$(cat "$DIR/ip")
+  mapfile -t m <"$DIR/reality.meta"
+  echo
+  printf '%s%s[ Вариант A: XHTTP — для Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G2" "$R"
+  echo "vless://${m[0]}@$ip:2053?encryption=none&security=reality&sni=dl.google.com&fp=chrome&pbk=${m[1]}&sid=${m[2]}&type=xhttp&path=%2Fevm&mode=auto#Evermore%20VPN%20A"
+  echo
+  printf '%s%s[ Вариант B: TCP, другая маскировка ]%s\n' "$B" "$G2" "$R"
+  echo "vless://${m[0]}@$ip:2083?encryption=none&flow=xtls-rprx-vision&security=reality&sni=dl.google.com&fp=chrome&pbk=${m[1]}&sid=${m[2]}&type=tcp#Evermore%20VPN%20B"
+  echo
+  printf '%s%s[ Вариант C: Hysteria2 (UDP) — лучше в Hiddify ]%s\n' "$B" "$G2" "$R"
+  echo "hysteria2://$(cat "$DIR/hy/pass")@$ip:4443/?insecure=1&sni=www.bing.com&obfs=salamander&obfs-password=$(cat "$DIR/hy/obfs")#Evermore%20VPN%20C"
 }
 
 # ---------------- commands ----------------
@@ -213,7 +319,7 @@ cmd_rotate() {
 }
 
 cmd_status() {
-  for c in evermore-mtg evermore-xray; do
+  for c in evermore-mtg evermore-xray evermore-hy2; do
     if docker inspect "$c" >/dev/null 2>&1; then
       st=$(docker inspect -f '{{.State.Status}}' "$c")
       printf '%s● %-14s %s%s\n' "$G1" "$c" "$st" "$R"
@@ -253,6 +359,7 @@ case "${1:-}" in
   install)   shift; cmd_install "$@";;
   show)      show;;
   rotate)    cmd_rotate;;
+  alt)       cmd_alt;;
   status)    cmd_status;;
   relay)     shift; cmd_relay "$@";;
   uninstall) cmd_uninstall;;
