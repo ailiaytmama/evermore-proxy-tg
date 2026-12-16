@@ -251,7 +251,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     val (st, stColor) = when {
                         selftest < 0 -> "Проверяем сервер…" to Palette.textDim
-                        selftest == 0L -> "Сервер не отвечает — открой журнал" to Palette.bad
+                        selftest == 0L -> "Связь с сервером прерывается" to Palette.warn
                         else -> "Сервер отвечает · $selftest мс" to Palette.good
                     }
                     Glass(shape = RoundedCornerShape(50), elevation = 4.dp) {

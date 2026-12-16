@@ -329,11 +329,11 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         // При старте телефон разом открывает десятки соединений, и первая
         // проверка может утонуть в этой толпе. Даём до трёх попыток.
         let mut ok = false;
-        for attempt in 1..=3u32 {
+        for attempt in 1..=6u32 {
             if attempt > 1 {
-                tokio::time::sleep(Duration::from_secs(3)).await;
+                tokio::time::sleep(Duration::from_secs(2)).await;
             }
-            log::info!("Проверка {attempt}/3: открываю тестовую страницу через сервер…");
+            log::info!("Проверка {attempt}/6: открываю тестовую страницу через сервер…");
             match tokio::time::timeout(Duration::from_secs(8), selftest_once()).await {
                 Ok(Ok(ms)) => {
                     log::info!("Проверка: сервер отвечает, {ms} мс");
@@ -341,12 +341,12 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
                     ok = true;
                     break;
                 }
-                Ok(Err(e)) => log::warn!("Проверка {attempt}/3 не прошла: {e}"),
-                Err(_) => log::warn!("Проверка {attempt}/3: нет ответа за 8 секунд"),
+                Ok(Err(e)) => log::warn!("Проверка {attempt}/6 не прошла: {e}"),
+                Err(_) => log::warn!("Проверка {attempt}/6: нет ответа за 8 секунд"),
             }
         }
         if !ok {
-            log::error!("Сервер не ответил на три проверки подряд");
+            log::error!("Сервер не ответил на шесть проверок подряд");
             SELFTEST.store(0, Ordering::Relaxed);
         } else {
         tokio::time::sleep(Duration::from_secs(4)).await;
@@ -362,11 +362,22 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         // текущее состояние, а не результат первых секунд.
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            let r = tokio::time::timeout(Duration::from_secs(8), selftest_once()).await;
-            match r {
-                Ok(Ok(ms)) => SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed),
-                _ => {
-                    log::warn!("Плановая проверка: сервер не ответил");
+            // Как и приложения, пробуем несколько раз: провайдер иногда
+            // рвёт отдельные соединения, но со второй-третьей попытки всё идёт.
+            let mut got = None;
+            for i in 0..4 {
+                if i > 0 {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+                if let Ok(Ok(ms)) = tokio::time::timeout(Duration::from_secs(6), selftest_once()).await {
+                    got = Some(ms);
+                    break;
+                }
+            }
+            match got {
+                Some(ms) => SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed),
+                None => {
+                    log::warn!("Плановая проверка: сервер не ответил 4 раза подряд");
                     SELFTEST.store(0, Ordering::Relaxed);
                 }
             }
