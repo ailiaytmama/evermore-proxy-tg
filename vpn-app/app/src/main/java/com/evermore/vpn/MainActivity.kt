@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -146,6 +147,9 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     val totalDown by VpnState.totalDown.collectAsState()
     val error by VpnState.error.collectAsState()
     val selftest by VpnState.selftest.collectAsState()
+    val upd by Updater.state.collectAsState()
+    val appVersion = remember { Updater.currentVersion(ctx) }
+    LaunchedEffect(Unit) { Updater.check(ctx, silent = true) }
 
     var url by remember { mutableStateOf(Prefs.url(ctx)) }
     val server = remember(url) { parseServer(url) }
@@ -307,6 +311,10 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     }
                 }
 
+                UpdateBanner(upd,
+                    onDownload = { rel -> scope.launch { Updater.download(ctx, rel) } },
+                    onInstall = { f -> Updater.install(ctx, f) })
+
                 AnimatedVisibility(error.isNotBlank() && phase != VpnPhase.Error, enter = fadeIn(), exit = fadeOut()) {
                     Text(error, color = Palette.warn, fontSize = 14.sp, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 14.dp))
@@ -314,6 +322,15 @@ fun EvermoreScreen(onToggle: () -> Unit) {
 
                 Spacer(Modifier.height(24.dp))
                 Text("Личный сервер · доступ только по твоей ссылке", color = Palette.textDim.copy(alpha = 0.6f), fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                val updLabel = when (upd) {
+                    is Updater.UpdState.Checking -> "Проверяю обновления…"
+                    is Updater.UpdState.UpToDate -> "Версия $appVersion · последняя"
+                    is Updater.UpdState.Failed -> "Версия $appVersion · не удалось проверить"
+                    else -> "Версия $appVersion · проверить обновления"
+                }
+                Text(updLabel, color = Palette.fur, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { scope.launch { Updater.check(ctx) } }.padding(6.dp))
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -466,5 +483,49 @@ private fun GlassButton(text: String, icon: ImageVector, modifier: Modifier = Mo
 private fun SmallGlassIcon(icon: ImageVector, onClick: () -> Unit) {
     Glass(Modifier.size(36.dp).clickable(onClick = onClick), CircleShape, elevation = 3.dp) {
         Icon(icon, null, tint = Palette.furDark, modifier = Modifier.align(Alignment.Center).size(18.dp))
+    }
+}
+
+@Composable
+private fun UpdateBanner(
+    upd: Updater.UpdState,
+    onDownload: (Updater.Release) -> Unit,
+    onInstall: (java.io.File) -> Unit
+) {
+    val visible = upd is Updater.UpdState.Available || upd is Updater.UpdState.Downloading || upd is Updater.UpdState.Ready
+    AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Glass(Modifier.fillMaxWidth().padding(top = 14.dp), tint = Palette.ice, strength = 1.1f) {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.SystemUpdate, null, tint = Palette.furDark, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.size(10.dp))
+                    val ver = when (upd) {
+                        is Updater.UpdState.Available -> upd.rel.version
+                        is Updater.UpdState.Downloading -> upd.rel.version
+                        is Updater.UpdState.Ready -> upd.rel.version
+                        else -> ""
+                    }
+                    Text("Доступна версия $ver", color = Palette.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(12.dp))
+                when (upd) {
+                    is Updater.UpdState.Available ->
+                        GlassButton("Скачать обновление", Icons.Rounded.ArrowDownward, Modifier.fillMaxWidth()) { onDownload(upd.rel) }
+                    is Updater.UpdState.Downloading -> {
+                        Box(Modifier.fillMaxWidth().height(10.dp).background(Color.White.copy(alpha = 0.6f), RoundedCornerShape(50))) {
+                            Box(
+                                Modifier.fillMaxWidth(upd.percent / 100f).height(10.dp)
+                                    .background(Brush.horizontalGradient(listOf(Palette.fur, Palette.furDark)), RoundedCornerShape(50))
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Скачиваю… ${upd.percent}%", color = Palette.textDim, fontSize = 13.sp)
+                    }
+                    is Updater.UpdState.Ready ->
+                        GlassButton("Установить", Icons.Rounded.SystemUpdate, Modifier.fillMaxWidth()) { onInstall(upd.file) }
+                    else -> {}
+                }
+            }
+        }
     }
 }
