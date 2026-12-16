@@ -15,7 +15,7 @@ captures/
 *.ap_
 
 # Native libs собираются из Rust через build_so.bat / CI — не коммитим бинарники
-app/src/main/jniLibs/
+# app/src/main/jniLibs/  (в Evermore коммитим готовые .so)
 
 # Локальная конфигурация и секреты — НЕ коммитить
 local.properties
