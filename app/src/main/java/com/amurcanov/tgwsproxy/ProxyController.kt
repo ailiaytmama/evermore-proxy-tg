@@ -39,6 +39,7 @@ object ProxyController {
                 // Evermore: как советует upstream для CF Worker — DC4 (медиа у
                 // аккаунтов без Premium) идёт напрямую через WS на 149.154.167.220,
                 // остальные DC — через воркер/CF.
+                add("2:149.154.167.220")
                 add("4:149.154.167.220")
             } else {
                 appendDc(1, settingsStore.dc1.first())
