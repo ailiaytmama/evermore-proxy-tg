@@ -152,6 +152,7 @@ reality_link() {
 }
 
 show() {
+  if [ -f "$DIR/slim.enabled" ]; then slim_show; return; fi
   banner
   reality_link
   alt_links
@@ -324,6 +325,51 @@ plain_links() {
   echo "ss://2022-blake3-aes-128-gcm:$key@$ip:8388#Evermore%20VPN%20E"
 }
 
+
+# ---------------- Только Shadowsocks-2022 (то, что прошло у провайдера) ----------------
+ss_write_config() {
+  SSKEY="$(cat "$DIR/ss.key")" python3 - "$DIR/xray.json" <<'PY'
+import json, os, sys
+c = {
+  "log": {"loglevel": "warning"},
+  "inbounds": [{
+    "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
+    "settings": {"method": "2022-blake3-aes-128-gcm", "password": os.environ["SSKEY"], "network": "tcp,udp"}}],
+  "outbounds": [{"protocol": "freedom"}, {"protocol": "blackhole", "tag": "block"}]
+}
+json.dump(c, open(sys.argv[1], "w"), indent=2)
+PY
+  chmod 644 "$DIR/xray.json"
+  docker rm -f evermore-xray >/dev/null 2>&1 || true
+  docker run -d --name evermore-xray --restart always --log-opt max-size=5m \
+    -v "$DIR/xray.json:/etc/xray/config.json:ro" \
+    -p 8388:8388 -p 8388:8388/udp "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+}
+
+cmd_slim() {
+  need_root
+  [ -f "$DIR/ss.key" ] || die "Сначала: evermore-vpn plain"
+  banner
+  say "Оставляю только рабочий канал (Shadowsocks-2022), остальное выключаю…"
+  docker rm -f evermore-mtg evermore-hy2 >/dev/null 2>&1 || true
+  ss_write_config
+  rm -f "$DIR/alt.enabled" "$DIR/plain.enabled"
+  echo slim >"$DIR/slim.enabled"
+  sleep 2
+  cmd_status
+  show
+}
+
+slim_show() {
+  local ip key; ip=$(cat "$DIR/ip")
+  key=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(open(sys.argv[1]).read().strip(),safe=""))' "$DIR/ss.key")
+  banner
+  printf '%s%s[ Evermore VPN — вставь в Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G1" "$R"
+  echo "ss://2022-blake3-aes-128-gcm:$key@$ip:8388#Evermore%20VPN"
+  echo
+  printf '%sЭта ссылка = доступ. Отозвать у всех: evermore-vpn rotate   ·   показать снова: evermore-vpn show%s\n' "$G3" "$R"
+}
+
 # ---------------- commands ----------------
 cmd_install() {
   need_root
@@ -366,6 +412,10 @@ cmd_install() {
 
 cmd_rotate() {
   need_root
+  if [ -f "$DIR/slim.enabled" ]; then
+    head -c 16 /dev/urandom | base64 >"$DIR/ss.key"; ss_write_config
+    say "Ключ заменён — старая ссылка больше не работает."; show; return
+  fi
   [ -f "$DIR/mtg.domain" ] || die "Сначала install"
   say "Меняю секреты — все старые ссылки перестанут работать…"
   mtg_up "$(cat "$DIR/mtg.domain")" "$(cat "$DIR/mtg.port")"
@@ -419,6 +469,7 @@ case "${1:-}" in
   rotate)    cmd_rotate;;
   alt)       cmd_alt;;
   plain)     cmd_plain;;
+  slim)      cmd_slim;;
   status)    cmd_status;;
   relay)     shift; cmd_relay "$@";;
   uninstall) cmd_uninstall;;
