@@ -292,7 +292,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                 if (server != null) {
                     Glass(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                            ToggleRow("Запасной движок Xray", "Выключен — основной встроенный движок, он стабильнее", useXray) {
+                            ToggleRow("Движок Xray", if (useXray) "Включён Xray" else "Включён встроенный движок", useXray) {
                                 if (on) VpnState.error.value = "Сначала отключись"
                                 else { useXray = it; Prefs.setUseXray(ctx, it) }
                             }

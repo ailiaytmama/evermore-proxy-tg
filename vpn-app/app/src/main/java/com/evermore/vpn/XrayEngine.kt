@@ -48,7 +48,7 @@ object XrayEngine {
             .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true)))
         if (mux) outbound.put("mux", JSONObject().put("enabled", true).put("concurrency", 8).put("xudpConcurrency", 8))
         return JSONObject()
-            .put("log", JSONObject().put("loglevel", "warning"))
+            .put("log", JSONObject().put("loglevel", "info"))
             .put("inbounds", JSONArray().put(
                 JSONObject().put("tag", "socks").put("listen", "127.0.0.1").put("port", SOCKS_PORT)
                     .put("protocol", "socks")
