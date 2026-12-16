@@ -1,0 +1,103 @@
+package com.evermore.vpn
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URLDecoder
+
+/**
+ * Движок Xray (тот же, что внутри Happ): запускается отдельным процессом
+ * из libxray.so и даёт локальный SOCKS 127.0.0.1:10808 → Shadowsocks-2022.
+ */
+object XrayEngine {
+    const val SOCKS_PORT = 10808
+    @Volatile private var proc: Process? = null
+
+    data class Ss(val host: String, val port: Int, val method: String, val password: String)
+
+    fun parse(url: String): Ss? = try {
+        val main = url.trim().removePrefix("ss://").substringBefore('#').substringBefore('?').trimEnd('/')
+        val (user, hostPort) = if (main.contains('@')) {
+            main.substringBeforeLast('@') to main.substringAfterLast('@')
+        } else {
+            val dec = String(Base64.decode(main, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
+            dec.substringBeforeLast('@') to dec.substringAfterLast('@')
+        }
+        val ui = URLDecoder.decode(user, "UTF-8")
+        val (m, p) = if (ui.contains(':')) ui.substringBefore(':') to ui.substringAfter(':') else {
+            val d = String(Base64.decode(ui, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
+            d.substringBefore(':') to d.substringAfter(':')
+        }
+        val host = hostPort.substringBeforeLast(':').trim('[', ']')
+        val port = hostPort.substringAfterLast(':').toInt()
+        Ss(host, port, m, p)
+    } catch (_: Exception) { null }
+
+    private fun config(ss: Ss, mux: Boolean): String {
+        val outbound = JSONObject()
+            .put("tag", "proxy")
+            .put("protocol", "shadowsocks")
+            .put("settings", JSONObject().put("servers", JSONArray().put(
+                JSONObject().put("address", ss.host).put("port", ss.port)
+                    .put("method", ss.method).put("password", ss.password)
+            )))
+            .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true)))
+        if (mux) outbound.put("mux", JSONObject().put("enabled", true).put("concurrency", 8).put("xudpConcurrency", 8))
+        return JSONObject()
+            .put("log", JSONObject().put("loglevel", "warning"))
+            .put("inbounds", JSONArray().put(
+                JSONObject().put("tag", "socks").put("listen", "127.0.0.1").put("port", SOCKS_PORT)
+                    .put("protocol", "socks")
+                    .put("settings", JSONObject().put("udp", true).put("auth", "noauth"))
+                    .put("sniffing", JSONObject().put("enabled", false))
+            ))
+            .put("outbounds", JSONArray().put(outbound).put(JSONObject().put("tag", "direct").put("protocol", "freedom")))
+            .toString(2)
+    }
+
+    /** Запустить Xray и дождаться, пока откроется SOCKS. Возвращает текст ошибки или null. */
+    fun start(ctx: Context, url: String, mux: Boolean): String? {
+        stop()
+        val ss = parse(url) ?: return "Не удалось разобрать ссылку ss://"
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
+        if (!bin.exists()) return "В приложении нет движка Xray"
+        val cfg = File(ctx.filesDir, "xray.json").apply { writeText(config(ss, mux)) }
+        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + if (mux) " · mux" else "")
+        val p = try {
+            ProcessBuilder(bin.absolutePath, "run", "-c", cfg.absolutePath)
+                .directory(ctx.filesDir)
+                .redirectErrorStream(true)
+                .apply { environment()["XRAY_LOCATION_ASSET"] = ctx.filesDir.absolutePath }
+                .start()
+        } catch (e: Exception) {
+            return "Xray не запустился: ${e.message}"
+        }
+        proc = p
+        Thread {
+            try {
+                p.inputStream.bufferedReader().forEachLine { Core.log(it.take(300)) }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true }.start()
+
+        val deadline = System.currentTimeMillis() + 6000
+        while (System.currentTimeMillis() < deadline) {
+            if (!p.isAlive) return "Xray завершился (код ${p.exitValue()}) — см. журнал"
+            try {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", SOCKS_PORT), 300) }
+                return null
+            } catch (_: Exception) { Thread.sleep(150) }
+        }
+        return "Xray не открыл порт за 6 с"
+    }
+
+    fun isAlive() = proc?.isAlive == true
+
+    fun stop() {
+        proc?.let { try { it.destroy() } catch (_: Exception) {} }
+        proc = null
+    }
+}

@@ -53,6 +53,26 @@ jobs:
           cp target/armv7-linux-androideabi/release/libevermorevpn.so $J/armeabi-v7a/
           ls -la $J/*/
 
+      - name: Get Xray-core (latest release)
+        run: |
+          TAG=$(git ls-remote --tags --sort=-v:refname https://github.com/XTLS/Xray-core 'v*' | grep -v '\^{}' | head -1 | sed 's|.*refs/tags/||')
+          echo "Xray $TAG"
+          git clone --depth 1 --branch "$TAG" https://github.com/XTLS/Xray-core "$RUNNER_TEMP/xray"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ runner.temp }}/xray/go.mod
+          cache: false
+
+      - name: Build Xray for Android (static linux binaries)
+        run: |
+          J="$GITHUB_WORKSPACE/vpn-app/app/src/main/jniLibs"
+          mkdir -p "$J/arm64-v8a" "$J/armeabi-v7a"
+          cd "$RUNNER_TEMP/xray"
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -buildid=" -o "$J/arm64-v8a/libxray.so" ./main
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "-s -w -buildid=" -o "$J/armeabi-v7a/libxray.so" ./main
+          ls -la "$J"/*/
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare keystore

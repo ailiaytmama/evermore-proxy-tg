@@ -261,8 +261,9 @@ async fn selftest_download() -> (usize, u64) {
     (got, t0.elapsed().as_millis() as u64)
 }
 fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
-    let srv = parse_ss_url(url)?;
-    let cfg = ss_local_config(&srv)?;
+    // url пустой → внешний SOCKS (Xray) уже слушает на LOCAL_SOCKS_PORT
+    let srv = if url.is_empty() { None } else { Some(parse_ss_url(url)?) };
+    let cfg = match &srv { Some(s) => Some(ss_local_config(s)?), None => None };
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -272,17 +273,19 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         .map_err(|e| format!("tokio: {e}"))?;
     let token = CancellationToken::new();
 
-    // 1) локальный SOCKS5 → Shadowsocks-2022
-    let t1 = token.clone();
-    rt.spawn(async move {
-        tokio::select! {
-            r = shadowsocks_service::run_local(cfg) => {
-                if let Err(e) = r { set_error(format!("Shadowsocks: {e}")); }
-                RUNNING.store(false, Ordering::Relaxed);
+    // 1) локальный SOCKS5 → Shadowsocks-2022 (встроенный движок)
+    if let Some(cfg) = cfg {
+        let t1 = token.clone();
+        rt.spawn(async move {
+            tokio::select! {
+                r = shadowsocks_service::run_local(cfg) => {
+                    if let Err(e) = r { set_error(format!("Shadowsocks: {e}")); }
+                    RUNNING.store(false, Ordering::Relaxed);
+                }
+                _ = t1.cancelled() => {}
             }
-            _ = t1.cancelled() => {}
-        }
-    });
+        });
+    }
 
     // ждём, пока поднимется локальный SOCKS
     let local: SocketAddr = ([127, 0, 0, 1], LOCAL_SOCKS_PORT).into();
@@ -291,7 +294,7 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         if started.elapsed() > Duration::from_secs(5) {
             token.cancel();
             rt.shutdown_timeout(Duration::from_secs(1));
-            return Err("локальный Shadowsocks не запустился".into());
+            return Err("локальный SOCKS (движок) не запустился".into());
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -348,7 +351,10 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         log::info!("Тест «скачивание 300 КБ»: получено {} КБ за {} мс", got / 1024, ms);
     });
 
-    log::info!("Сервер {}:{} · {}", srv.host, srv.port, srv.method);
+    match &srv {
+        Some(srv) => log::info!("Движок: встроенный Shadowsocks · {}:{} · {}", srv.host, srv.port, srv.method),
+        None => log::info!("Движок: Xray (как в Happ)"),
+    }
     RUNNING.store(true, Ordering::Relaxed);
     *STATE.lock().map_err(|_| "lock")? = Some(State { rt, token });
     Ok(())
@@ -375,6 +381,37 @@ pub unsafe extern "C" fn evm_start(ss_url: *const c_char, tun_fd: c_int, mtu: c_
             -2
         }
     }
+}
+
+/// Только перенаправление TUN → SOCKS 127.0.0.1:10808 (SOCKS даёт Xray).
+#[unsafe(no_mangle)]
+pub extern "C" fn evm_start_tun(tun_fd: c_int, mtu: c_int) -> c_int {
+    init_logging();
+    if RUNNING.load(Ordering::Relaxed) {
+        evm_stop();
+    }
+    let mtu = if mtu <= 0 { 1500 } else { mtu as u16 };
+    match start_inner("", tun_fd, mtu) {
+        Ok(()) => 0,
+        Err(e) => {
+            set_error(e);
+            -2
+        }
+    }
+}
+
+/// Добавить строку в журнал (из Kotlin, например вывод Xray).
+/// # Safety
+/// `line` — валидная C-строка.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn evm_log(line: *const c_char) {
+    if line.is_null() {
+        return;
+    }
+    init_logging();
+    let l = unsafe { CStr::from_ptr(line) }.to_string_lossy().into_owned();
+    let t = START.get_or_init(Instant::now).elapsed().as_secs_f32();
+    push_log(format!("{t:7.1} XRAY  {l}"));
 }
 
 #[unsafe(no_mangle)]

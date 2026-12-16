@@ -20,6 +20,8 @@ interface CoreLib : Library {
     fun evm_last_error(): Pointer?
     fun evm_free_string(p: Pointer?)
     fun evm_check_url(url: String): Int
+    fun evm_start_tun(tunFd: Int, mtu: Int): Int
+    fun evm_log(line: String)
     fun evm_selftest(): Long
     fun evm_logs(): Pointer?
 }
@@ -28,6 +30,8 @@ object Core {
     private val lib: CoreLib by lazy { Native.load("evermorevpn", CoreLib::class.java) }
 
     fun start(url: String, fd: Int, mtu: Int) = lib.evm_start(url, fd, mtu)
+    fun startTun(fd: Int, mtu: Int) = lib.evm_start_tun(fd, mtu)
+    fun log(line: String) = try { lib.evm_log(line) } catch (_: Throwable) {}
     fun stop() = lib.evm_stop()
     fun isRunning() = lib.evm_is_running() == 1
     fun tx() = lib.evm_tx()
@@ -65,6 +69,11 @@ object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("evermore", Context.MODE_PRIVATE)
     fun url(c: Context): String = sp(c).getString("ss_url", "") ?: ""
     fun setUrl(c: Context, v: String) = sp(c).edit().putString("ss_url", v.trim()).apply()
+    /** true — Xray (как в Happ), false — встроенный Shadowsocks */
+    fun useXray(c: Context) = sp(c).getBoolean("xray", true)
+    fun setUseXray(c: Context, v: Boolean) = sp(c).edit().putBoolean("xray", v).apply()
+    fun mux(c: Context) = sp(c).getBoolean("mux", false)
+    fun setMux(c: Context, v: Boolean) = sp(c).edit().putBoolean("mux", v).apply()
 }
 
 data class ServerInfo(val name: String, val host: String, val port: Int, val method: String)

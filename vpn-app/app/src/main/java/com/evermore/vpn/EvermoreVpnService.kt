@@ -69,8 +69,13 @@ class EvermoreVpnService : VpnService() {
                     .addDisallowedApplication(packageName)
                 if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
                 val pfd = builder.establish() ?: run { fail("Нет разрешения на VPN"); return@launch }
+                val xray = Prefs.useXray(this@EvermoreVpnService)
+                if (xray) {
+                    val err = XrayEngine.start(this@EvermoreVpnService, url, Prefs.mux(this@EvermoreVpnService))
+                    if (err != null) { pfd.close(); fail(err); return@launch }
+                }
                 val fd = pfd.detachFd()
-                val rc = Core.start(url, fd, 1500)
+                val rc = if (xray) Core.startTun(fd, 1500) else Core.start(url, fd, 1500)
                 if (rc != 0) { fail(Core.lastError().ifBlank { "Не удалось запустить (код $rc)" }); return@launch }
                 VpnState.since.value = System.currentTimeMillis()
                 VpnState.phase.value = VpnPhase.On
@@ -89,7 +94,7 @@ class EvermoreVpnService : VpnService() {
             var lastTx = 0L; var lastRx = 0L
             while (isActive) {
                 delay(1000)
-                if (!Core.isRunning()) {
+                if (!Core.isRunning() || (Prefs.useXray(this@EvermoreVpnService) && !XrayEngine.isAlive())) {
                     fail(Core.lastError().ifBlank { "Соединение прервано" })
                     break
                 }
@@ -111,6 +116,7 @@ class EvermoreVpnService : VpnService() {
     private fun stopVpn(error: Boolean = false) {
         statsJob?.cancel()
         try { Core.stop() } catch (_: Throwable) {}
+        XrayEngine.stop()
         VpnState.phase.value = if (error) VpnPhase.Error else VpnPhase.Off
         VpnState.upSpeed.value = 0; VpnState.downSpeed.value = 0
         requestTileUpdate()
@@ -123,6 +129,7 @@ class EvermoreVpnService : VpnService() {
     override fun onDestroy() {
         if (VpnState.phase.value == VpnPhase.On || VpnState.phase.value == VpnPhase.Connecting) {
             try { Core.stop() } catch (_: Throwable) {}
+            XrayEngine.stop()
             VpnState.phase.value = VpnPhase.Off
         }
         scope.coroutineContext[Job]?.cancel()

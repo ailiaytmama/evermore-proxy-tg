@@ -157,6 +157,8 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     var pinging by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showLog by remember { mutableStateOf(false) }
+    var useXray by remember { mutableStateOf(Prefs.useXray(ctx)) }
+    var mux by remember { mutableStateOf(Prefs.mux(ctx)) }
     var logText by remember { mutableStateOf("") }
 
     val on = phase == VpnPhase.On
@@ -282,6 +284,21 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                                     else pasteUrl(ctx)?.let { url = it }
                                 }
                                 GlassButton("Журнал", Icons.Rounded.Terminal, Modifier.weight(1f)) { showLog = !showLog }
+                            }
+                        }
+                    }
+                }
+
+                if (server != null) {
+                    Glass(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                        Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+                            ToggleRow("Движок Xray", "Как в Happ. Выключи, чтобы попробовать встроенный", useXray) {
+                                if (on) VpnState.error.value = "Сначала отключись"
+                                else { useXray = it; Prefs.setUseXray(ctx, it) }
+                            }
+                            ToggleRow("Объединять соединения", "Mux: меньше соединений к серверу (только Xray)", mux) {
+                                if (on) VpnState.error.value = "Сначала отключись"
+                                else { mux = it; Prefs.setMux(ctx, it) }
                             }
                         }
                     }
@@ -526,6 +543,33 @@ private fun UpdateBanner(
                     else -> {}
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Palette.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = Palette.textDim, fontSize = 12.sp)
+        }
+        val knob by animateFloatAsState(if (checked) 1f else 0f, tween(220), label = "knob")
+        Box(
+            Modifier.size(width = 50.dp, height = 30.dp)
+                .background(
+                    if (checked) Brush.horizontalGradient(listOf(Palette.fur, Palette.furDark))
+                    else Brush.horizontalGradient(listOf(Color(0xFFD5DBE5), Color(0xFFC9D0DC))),
+                    RoundedCornerShape(50)
+                )
+        ) {
+            Box(
+                Modifier.padding(start = (3 + 20 * knob).dp, top = 3.dp).size(24.dp)
+                    .background(Color.White, CircleShape)
+            )
         }
     }
 }
