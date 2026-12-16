@@ -168,19 +168,17 @@ fn init_logging() {
 // ---------- самопроверка: открыть страницу через локальный SOCKS ----------
 static SELFTEST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
 
-async fn selftest_once() -> Result<u64, String> {
+async fn socks_connect(host: &str, port: u16) -> Result<tokio::net::TcpStream, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let t0 = Instant::now();
     let mut s = tokio::net::TcpStream::connect(("127.0.0.1", LOCAL_SOCKS_PORT))
         .await
         .map_err(|e| format!("локальный SOCKS: {e}"))?;
     s.write_all(&[5, 1, 0]).await.map_err(|e| e.to_string())?;
     let mut b2 = [0u8; 2];
     s.read_exact(&mut b2).await.map_err(|e| format!("SOCKS приветствие: {e}"))?;
-    let host = b"www.gstatic.com";
     let mut req = vec![5, 1, 0, 3, host.len() as u8];
-    req.extend_from_slice(host);
-    req.extend_from_slice(&80u16.to_be_bytes());
+    req.extend_from_slice(host.as_bytes());
+    req.extend_from_slice(&port.to_be_bytes());
     s.write_all(&req).await.map_err(|e| e.to_string())?;
     let mut head = [0u8; 4];
     s.read_exact(&mut head).await.map_err(|e| format!("SOCKS ответ: {e}"))?;
@@ -188,8 +186,8 @@ async fn selftest_once() -> Result<u64, String> {
         return Err(format!("SOCKS отказ, код {}", head[1]));
     }
     let skip = match head[3] {
-        1 => 4 + 2,
-        4 => 16 + 2,
+        1 => 6,
+        4 => 18,
         3 => {
             let mut l = [0u8; 1];
             s.read_exact(&mut l).await.map_err(|e| e.to_string())?;
@@ -199,6 +197,14 @@ async fn selftest_once() -> Result<u64, String> {
     };
     let mut tmp = vec![0u8; skip];
     s.read_exact(&mut tmp).await.map_err(|e| e.to_string())?;
+    Ok(s)
+}
+
+/// Тест 1: маленький запрос. Возвращает мс.
+async fn selftest_once() -> Result<u64, String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let t0 = Instant::now();
+    let mut s = socks_connect("www.gstatic.com", 80).await?;
     s.write_all(b"GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n")
         .await
         .map_err(|e| e.to_string())?;
@@ -215,6 +221,45 @@ async fn selftest_once() -> Result<u64, String> {
     }
 }
 
+/// Тест 2: большой первый пакет (как TLS ClientHello ~2 КБ).
+async fn selftest_big_first() -> Result<u64, String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let t0 = Instant::now();
+    let mut s = socks_connect("www.gstatic.com", 80).await?;
+    let pad = "a".repeat(2200);
+    let req = format!("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nX-Pad: {pad}\r\nConnection: close\r\n\r\n");
+    s.write_all(req.as_bytes()).await.map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 64];
+    let n = s.read(&mut buf).await.map_err(|e| format!("ответ: {e}"))?;
+    if n == 0 {
+        return Err("соединение закрыто".into());
+    }
+    Ok(t0.elapsed().as_millis() as u64)
+}
+
+/// Тест 3: скачать 300 КБ. Возвращает сколько байт дошло.
+async fn selftest_download() -> (usize, u64) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let t0 = Instant::now();
+    let mut got = 0usize;
+    let fut = async {
+        let mut s = socks_connect("speed.cloudflare.com", 80).await?;
+        s.write_all(b"GET /__down?bytes=300000 HTTP/1.1\r\nHost: speed.cloudflare.com\r\nConnection: close\r\n\r\n")
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; 16384];
+        loop {
+            let n = s.read(&mut buf).await.map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            got += n;
+        }
+        Ok::<(), String>(())
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(15), fut).await;
+    (got, t0.elapsed().as_millis() as u64)
+}
 fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
     let srv = parse_ss_url(url)?;
     let cfg = ss_local_config(&srv)?;
@@ -294,6 +339,13 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
                 SELFTEST.store(0, Ordering::Relaxed);
             }
         }
+        match tokio::time::timeout(Duration::from_secs(10), selftest_big_first()).await {
+            Ok(Ok(ms)) => log::info!("Тест «большой пакет»: OK, {ms} мс"),
+            Ok(Err(e)) => log::error!("Тест «большой пакет»: ОШИБКА — {e}"),
+            Err(_) => log::error!("Тест «большой пакет»: нет ответа за 10 с"),
+        }
+        let (got, ms) = selftest_download().await;
+        log::info!("Тест «скачивание 300 КБ»: получено {} КБ за {} мс", got / 1024, ms);
     });
 
     log::info!("Сервер {}:{} · {}", srv.host, srv.port, srv.method);
