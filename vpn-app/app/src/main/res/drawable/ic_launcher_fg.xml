@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- стеклянная капля -->
+    <path android:fillColor="#40FFFFFF" android:strokeColor="#CCFFFFFF" android:strokeWidth="1.6"
+        android:pathData="M54,27C54,27 37,46 37,58a17,17 0,0 0,34 0C71,46 54,27 54,27z" />
+    <!-- блик -->
+    <path android:fillColor="#B3FFFFFF"
+        android:pathData="M45.5,58.5c0.7,4.2 3.9,7.4 8,8.1l-0.5,3c-5.4,-0.9 -9.6,-5.1 -10.5,-10.5z" />
+    <path android:fillColor="#80FFFFFF"
+        android:pathData="M58,40a3,3 0,1 0,0.01 0z" />
+</vector>

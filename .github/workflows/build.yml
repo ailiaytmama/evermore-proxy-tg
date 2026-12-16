@@ -3,6 +3,11 @@ name: Build Evermore Proxy TG
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'vpn-app/**'
+      - 'vpn/**'
+      - 'server/**'
+      - '.github/workflows/vpn-app.yml'
   workflow_dispatch:
 
 permissions:

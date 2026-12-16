@@ -1,0 +1,406 @@
+package com.evermore.vpn
+
+import android.Manifest
+import android.app.Activity
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.NetworkPing
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : ComponentActivity() {
+
+    private val vpnPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) EvermoreVpnService.connect(this)
+        else VpnState.error.value = "Без разрешения VPN не запустится"
+    }
+
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                EvermoreScreen(
+                    onToggle = { toggle() }
+                )
+            }
+        }
+    }
+
+    private fun toggle() {
+        when (VpnState.phase.value) {
+            VpnPhase.On, VpnPhase.Connecting -> EvermoreVpnService.disconnect(this)
+            else -> {
+                if (Prefs.url(this).isBlank()) {
+                    VpnState.error.value = "Сначала вставь ссылку ss:// на сервер"
+                    return
+                }
+                val intent = VpnService.prepare(this)
+                if (intent != null) vpnPermission.launch(intent) else EvermoreVpnService.connect(this)
+            }
+        }
+    }
+}
+
+@Composable
+fun EvermoreScreen(onToggle: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val phase by VpnState.phase.collectAsState()
+    val since by VpnState.since.collectAsState()
+    val up by VpnState.upSpeed.collectAsState()
+    val down by VpnState.downSpeed.collectAsState()
+    val totalUp by VpnState.totalUp.collectAsState()
+    val totalDown by VpnState.totalDown.collectAsState()
+    val error by VpnState.error.collectAsState()
+
+    var url by remember { mutableStateOf(Prefs.url(ctx)) }
+    val server = remember(url) { parseServer(url) }
+    var ping by remember { mutableStateOf<Long?>(null) }
+    var pinging by remember { mutableStateOf(false) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val on = phase == VpnPhase.On
+    val energy by animateFloatAsState(if (on) 1f else 0f, tween(900), label = "energy")
+
+    LaunchedEffect(on) { while (on) { now = System.currentTimeMillis(); delay(1000) } }
+
+    fun doPing() {
+        val s = server ?: return
+        pinging = true
+        scope.launch {
+            ping = withContext(Dispatchers.IO) { tcpPing(s.host, s.port) }
+            pinging = false
+        }
+    }
+    LaunchedEffect(server) { doPing() }
+
+    LiquidBackground(energy) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+
+                // ---------- шапка ----------
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Evermore", color = Palette.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                        Text("VPN", color = Palette.textDim, fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 4.sp)
+                    }
+                    StatusPill(phase)
+                }
+
+                Spacer(Modifier.height(36.dp))
+
+                // ---------- кнопка-капля ----------
+                PowerOrb(phase = phase, onClick = onToggle)
+
+                Spacer(Modifier.height(22.dp))
+
+                val title = when (phase) {
+                    VpnPhase.On -> "Подключено"
+                    VpnPhase.Connecting -> "Подключаемся…"
+                    VpnPhase.Error -> "Не получилось"
+                    VpnPhase.Off -> "Нажми, чтобы подключиться"
+                }
+                Text(title, color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (on) formatDuration(now - since) else if (phase == VpnPhase.Error) error else "Трафик пойдёт через твой сервер",
+                    color = if (phase == VpnPhase.Error) Palette.bad else Palette.textDim,
+                    fontSize = 15.sp, textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(28.dp))
+
+                // ---------- скорость ----------
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StatCard(Modifier.weight(1f), Icons.Rounded.ArrowDownward, "Загрузка", formatSpeed(down), formatBytes(totalDown), Palette.aqua)
+                    StatCard(Modifier.weight(1f), Icons.Rounded.ArrowUpward, "Отдача", formatSpeed(up), formatBytes(totalUp), Palette.violet)
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                // ---------- сервер ----------
+                if (server == null) {
+                    Glass(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text("Добавь свой сервер", color = Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Скопируй ссылку ss://… с сервера (команда evermore-vpn show) и нажми кнопку ниже. Ссылка хранится только на этом телефоне.",
+                                color = Palette.textDim, fontSize = 14.sp, lineHeight = 19.sp
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            GlassButton("Вставить из буфера", Icons.Rounded.ContentPaste, Modifier.fillMaxWidth()) {
+                                pasteUrl(ctx)?.let { url = it }
+                            }
+                        }
+                    }
+                } else {
+                    Glass(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Glass(Modifier.size(44.dp), CircleShape, tint = Palette.sky, strength = 1.4f) {
+                                    Icon(Icons.Rounded.Public, null, tint = Palette.text, modifier = Modifier.align(Alignment.Center).size(24.dp))
+                                }
+                                Spacer(Modifier.size(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(server.name, color = Palette.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("${maskHost(server.host)} · Shadowsocks-2022", color = Palette.textDim, fontSize = 13.sp)
+                                }
+                                PingBadge(ping, pinging)
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                GlassButton("Пинг", Icons.Rounded.NetworkPing, Modifier.weight(1f)) { doPing() }
+                                GlassButton("Новая ссылка", Icons.Rounded.ContentPaste, Modifier.weight(1f)) {
+                                    if (on) VpnState.error.value = "Сначала отключись"
+                                    else pasteUrl(ctx)?.let { url = it }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(error.isNotBlank() && phase != VpnPhase.Error, enter = fadeIn(), exit = fadeOut()) {
+                    Text(error, color = Palette.warn, fontSize = 14.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 14.dp))
+                }
+
+                Spacer(Modifier.height(24.dp))
+                Text("Личный сервер · доступ только по твоей ссылке", color = Palette.textDim.copy(alpha = 0.5f), fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+private fun pasteUrl(ctx: Context): String? {
+    val cm = ctx.getSystemService(ClipboardManager::class.java)
+    val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
+    val link = Regex("ss://\\S+").find(text)?.value
+    if (link == null || parseServer(link) == null) {
+        VpnState.error.value = "В буфере нет ссылки ss://"
+        return null
+    }
+    Prefs.setUrl(ctx, link)
+    VpnState.error.value = ""
+    return link
+}
+
+private fun maskHost(h: String): String {
+    val p = h.split('.')
+    return if (p.size == 4) "${p[0]}.${p[1]}.•••.${p[3]}" else h
+}
+
+private fun formatDuration(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60)
+}
+
+@Composable
+private fun StatusPill(phase: VpnPhase) {
+    val (label, color) = when (phase) {
+        VpnPhase.On -> "Защищено" to Palette.good
+        VpnPhase.Connecting -> "Соединение" to Palette.warn
+        VpnPhase.Error -> "Ошибка" to Palette.bad
+        VpnPhase.Off -> "Выключен" to Palette.textDim
+    }
+    Glass(shape = RoundedCornerShape(50)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(color, CircleShape))
+            Spacer(Modifier.size(8.dp))
+            Text(label, color = Palette.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun PowerOrb(phase: VpnPhase, onClick: () -> Unit) {
+    val on = phase == VpnPhase.On
+    val busy = phase == VpnPhase.Connecting
+    val t = rememberInfiniteTransition(label = "orb")
+    val pulse by t.animateFloat(1f, 1.08f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400)), label = "spin")
+    val glow by animateColorAsState(
+        when (phase) { VpnPhase.On -> Palette.sky; VpnPhase.Connecting -> Palette.violet; VpnPhase.Error -> Palette.bad; else -> Color.White },
+        tween(600), label = "glow"
+    )
+    val pressed = remember { MutableInteractionSource() }
+
+    Box(Modifier.size(250.dp), contentAlignment = Alignment.Center) {
+        // свечение и кольцо
+        Canvas(Modifier.fillMaxSize().scale(if (on) pulse else 1f)) {
+            val r = size.minDimension / 2
+            drawCircle(
+                Brush.radialGradient(listOf(glow.copy(alpha = if (on) 0.55f else 0.18f), Color.Transparent), radius = r),
+                radius = r
+            )
+            if (busy) {
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(Color.Transparent, Palette.violet, Palette.sky)),
+                    startAngle = spin, sweepAngle = 260f, useCenter = false,
+                    topLeft = Offset(r * 0.18f, r * 0.18f),
+                    size = androidx.compose.ui.geometry.Size(r * 1.64f, r * 1.64f),
+                    style = Stroke(width = 6.dp.toPx())
+                )
+            }
+        }
+        // сама стеклянная капля
+        Glass(
+            Modifier
+                .size(190.dp)
+                .clickable(interactionSource = pressed, indication = null, onClick = onClick),
+            CircleShape,
+            tint = if (on) Palette.sky else Color.White,
+            strength = if (on) 1.6f else 1.1f
+        ) {
+            if (on) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.linearGradient(listOf(Palette.sky.copy(alpha = 0.55f), Palette.violet.copy(alpha = 0.45f)))
+                    )
+                )
+            }
+            Icon(
+                Icons.Rounded.PowerSettingsNew, contentDescription = "Подключить",
+                tint = if (on) Color.White else Palette.text.copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.Center).size(72.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCard(modifier: Modifier, icon: ImageVector, label: String, speed: String, total: String, accent: Color) {
+    Glass(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(label, color = Palette.textDim, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(speed, color = Palette.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text("всего $total", color = Palette.textDim, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun PingBadge(ping: Long?, pinging: Boolean) {
+    val (text, color) = when {
+        pinging -> "…" to Palette.textDim
+        ping == null -> "нет связи" to Palette.bad
+        ping < 80 -> "$ping мс" to Palette.good
+        ping < 200 -> "$ping мс" to Palette.warn
+        else -> "$ping мс" to Palette.bad
+    }
+    Glass(shape = RoundedCornerShape(50), tint = color, strength = 0.9f) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Shield, null, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.size(4.dp))
+            Text(text, color = Palette.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun GlassButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Glass(modifier.clickable(onClick = onClick), RoundedCornerShape(18.dp), strength = 1.2f) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 13.dp, horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = Palette.text, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(text, color = Palette.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}

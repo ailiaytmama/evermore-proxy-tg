@@ -1,0 +1,28 @@
+[package]
+name = "evermore_vpn_core"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+name = "evermorevpn"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tun2proxy = { version = "0.8", default-features = false }
+shadowsocks-service = { version = "1.25", default-features = false, features = ["local", "aead-cipher", "aead-cipher-2022"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+url = "2"
+percent-encoding = "2"
+base64 = "0.22"
+serde_json = "1"
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

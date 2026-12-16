@@ -1,0 +1,10 @@
+-dontwarn java.awt.**
+-dontwarn java.beans.**
+-dontwarn javax.swing.**
+-dontwarn com.sun.jna.**
+-keep class com.sun.jna.** { *; }
+-keep interface com.sun.jna.Library { *; }
+-keepclassmembers class * implements com.sun.jna.Library { <methods>; }
+-keep interface com.evermore.vpn.CoreLib { *; }
+-keep class com.evermore.vpn.EvermoreVpnService { *; }
+-keep class com.evermore.vpn.VpnTileService { *; }
