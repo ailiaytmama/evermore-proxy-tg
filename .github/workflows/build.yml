@@ -1,0 +1,52 @@
+name: Build Evermore Proxy TG
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare keystore
+        run: |
+          base64 -d .github/evermore-keystore.b64 > "$RUNNER_TEMP/evermore.jks"
+          echo "EVERMORE_KEYSTORE=$RUNNER_TEMP/evermore.jks" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleUniversalRelease assembleArm64Release
+
+      - name: Collect APKs
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/universal/release/*.apk "out/EvermoreProxyTG-${{ github.run_number }}-universal.apk"
+          cp app/build/outputs/apk/arm64/release/*.apk "out/EvermoreProxyTG-${{ github.run_number }}-arm64.apk"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EvermoreProxyTG-apk
+          path: out/*.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Evermore Proxy TG v1.0.${{ github.run_number }}
+          body: |
+            Скачай **EvermoreProxyTG-…-arm64.apk** (подходит почти всем современным телефонам).
+            Если не ставится — **universal.apk**.
+          files: out/*.apk
