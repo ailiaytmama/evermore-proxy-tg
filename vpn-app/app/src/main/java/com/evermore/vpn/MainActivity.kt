@@ -294,7 +294,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                                 Spacer(Modifier.size(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(server.name, color = Palette.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${maskHost(server.host)} · Shadowsocks-2022", color = Palette.textDim, fontSize = 13.sp)
+                                    Text("${maskHost(server.host)} · " + if (server.ws) "маскировка под сайт" else "Shadowsocks-2022", color = Palette.textDim, fontSize = 13.sp)
                                 }
                                 PingBadge(ping, pinging)
                             }

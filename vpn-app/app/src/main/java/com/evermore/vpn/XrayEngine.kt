@@ -17,7 +17,8 @@ object XrayEngine {
     const val SOCKS_PORT = 10808
     @Volatile private var proc: Process? = null
 
-    data class Ss(val host: String, val port: Int, val method: String, val password: String)
+    data class Ss(val host: String, val port: Int, val method: String, val password: String,
+                  val ws: Boolean = false, val path: String = "/", val wsHost: String = "")
 
     fun parse(url: String): Ss? = try {
         val main = url.trim().removePrefix("ss://").substringBefore('#').substringBefore('?').trimEnd('/')
@@ -34,7 +35,10 @@ object XrayEngine {
         }
         val host = hostPort.substringBeforeLast(':').trim('[', ']')
         val port = hostPort.substringAfterLast(':').toInt()
-        Ss(host, port, m, p)
+        val q = url.substringBefore('#').substringAfter('?', "").split('&')
+            .mapNotNull { kv -> kv.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to URLDecoder.decode(it[1], "UTF-8") } }
+            .toMap()
+        Ss(host, port, m, p, ws = q["type"] == "ws", path = q["path"] ?: "/", wsHost = q["host"] ?: "")
     } catch (_: Exception) { null }
 
     private fun config(ss: Ss, mux: Boolean, frag: Boolean): String {
@@ -45,7 +49,15 @@ object XrayEngine {
                 JSONObject().put("address", ss.host).put("port", ss.port)
                     .put("method", ss.method).put("password", ss.password)
             )))
-            .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true).apply {
+            .put("streamSettings", JSONObject().apply {
+                if (ss.ws) {
+                    // Маскировка: соединение начинается как обычный HTTP-запрос к сайту.
+                    put("network", "ws")
+                    put("wsSettings", JSONObject().put("path", ss.path).apply {
+                        if (ss.wsHost.isNotBlank()) put("host", ss.wsHost)
+                    })
+                }
+            }.put("sockopt", JSONObject().put("tcpNoDelay", true).apply {
                 // Провайдер выбрасывает первый пакет Shadowsocks целиком (сервер видит
                 // «failed to read complete handshake header»). Режем начало соединения
                 // на мелкие кусочки с паузами — так DPI его не узнаёт.
@@ -69,13 +81,15 @@ object XrayEngine {
     }
 
     /** Запустить Xray и дождаться, пока откроется SOCKS. Возвращает текст ошибки или null. */
+    fun isWs(url: String) = parse(url)?.ws == true
+
     fun start(ctx: Context, url: String, mux: Boolean, frag: Boolean): String? {
         stop()
         val ss = parse(url) ?: return "Не удалось разобрать ссылку ss://"
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         if (!bin.exists()) return "В приложении нет движка Xray"
         val cfg = File(ctx.filesDir, "xray.json").apply { writeText(config(ss, mux, frag)) }
-        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + (if (mux) " · mux" else "") + (if (frag) " · дробление" else ""))
+        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + (if (ss.ws) " · WebSocket" else "") + (if (mux) " · mux" else "") + (if (frag) " · дробление" else ""))
         val p = try {
             ProcessBuilder(bin.absolutePath, "run", "-c", cfg.absolutePath)
                 .directory(ctx.filesDir)

@@ -69,7 +69,7 @@ class EvermoreVpnService : VpnService() {
                     .addDisallowedApplication(packageName)
                 if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
                 val pfd = builder.establish() ?: run { fail("Нет разрешения на VPN"); return@launch }
-                val xray = Prefs.useXray(this@EvermoreVpnService)
+                xray = Prefs.useXray(this@EvermoreVpnService) || XrayEngine.isWs(url)
                 if (xray) {
                     val err = XrayEngine.start(this@EvermoreVpnService, url, Prefs.mux(this@EvermoreVpnService), Prefs.frag(this@EvermoreVpnService))
                     if (err != null) { pfd.close(); fail(err); return@launch }
@@ -88,13 +88,15 @@ class EvermoreVpnService : VpnService() {
         }
     }
 
+    @Volatile private var xray = false
+
     private fun startStats() {
         statsJob?.cancel()
         statsJob = scope.launch {
             var lastTx = 0L; var lastRx = 0L
             while (isActive) {
                 delay(1000)
-                if (!Core.isRunning() || (Prefs.useXray(this@EvermoreVpnService) && !XrayEngine.isAlive())) {
+                if (!Core.isRunning() || (xray && !XrayEngine.isAlive())) {
                     fail(Core.lastError().ifBlank { "Соединение прервано" })
                     break
                 }

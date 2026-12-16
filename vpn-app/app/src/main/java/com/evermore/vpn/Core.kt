@@ -80,7 +80,7 @@ object Prefs {
     fun setMux(c: Context, v: Boolean) = sp(c).edit().putBoolean("mux", v).apply()
 }
 
-data class ServerInfo(val name: String, val host: String, val port: Int, val method: String)
+data class ServerInfo(val name: String, val host: String, val port: Int, val method: String, val ws: Boolean = false)
 
 fun parseServer(url: String): ServerInfo? {
     if (!url.startsWith("ss://")) return null
@@ -92,7 +92,7 @@ fun parseServer(url: String): ServerInfo? {
         val method = if (user.contains(':')) user.substringBefore(':') else "shadowsocks"
         val host = hostPort.substringBeforeLast(':').trim('[', ']')
         val port = hostPort.substringAfterLast(':').toInt()
-        ServerInfo(name.ifBlank { "Evermore VPN" }, host, port, method)
+        ServerInfo(name.ifBlank { "Evermore VPN" }, host, port, method, url.substringBefore('#').contains("type=ws"))
     } catch (_: Exception) { null }
 }
 

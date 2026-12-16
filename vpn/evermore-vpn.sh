@@ -328,22 +328,46 @@ plain_links() {
 
 # ---------------- Только Shadowsocks-2022 (то, что прошло у провайдера) ----------------
 ss_write_config() {
-  SSKEY="$(cat "$DIR/ss.key")" python3 - "$DIR/xray.json" <<'PY'
+  SSKEY="$(cat "$DIR/ss.key")" WSPATH="$(cat "$DIR/ws.path" 2>/dev/null)" python3 - "$DIR/xray.json" <<'PY'
 import json, os, sys
+key = os.environ["SSKEY"]; path = os.environ.get("WSPATH", "")
+inb = [{
+    "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
+    "settings": {"method": "2022-blake3-aes-128-gcm", "password": key, "network": "tcp,udp"}}]
+if path:
+    # Тот же Shadowsocks, но внутри обычного веб-соединения (HTTP → WebSocket).
+    inb.append({
+        "listen": "0.0.0.0", "port": 8080, "protocol": "shadowsocks",
+        "settings": {"method": "2022-blake3-aes-128-gcm", "password": key, "network": "tcp"},
+        "streamSettings": {"network": "ws", "wsSettings": {"path": path}}})
 c = {
   "log": {"loglevel": "warning"},
-  "inbounds": [{
-    "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
-    "settings": {"method": "2022-blake3-aes-128-gcm", "password": os.environ["SSKEY"], "network": "tcp,udp"}}],
+  "inbounds": inb,
   "outbounds": [{"protocol": "freedom"}, {"protocol": "blackhole", "tag": "block"}]
 }
 json.dump(c, open(sys.argv[1], "w"), indent=2)
 PY
   chmod 644 "$DIR/xray.json"
   docker rm -f evermore-xray >/dev/null 2>&1 || true
+  local extra=""
+  [ -f "$DIR/ws.path" ] && extra="-p 80:8080 -p 8080:8080"
   docker run -d --name evermore-xray --restart always --log-opt max-size=5m \
     -v "$DIR/xray.json:/etc/xray/config.json:ro" \
-    -p 8388:8388 -p 8388:8388/udp "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+    -p 8388:8388 -p 8388:8388/udp -p 443:8388 -p 443:8388/udp $extra \
+    "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+}
+
+cmd_ws() {
+  need_root
+  [ -f "$DIR/ss.key" ] || die "Сначала: evermore-vpn plain"
+  banner
+  say "Включаю маскировку под обычный сайт (WebSocket на порту 80)…"
+  [ -f "$DIR/ws.path" ] || echo "/$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')" >"$DIR/ws.path"
+  echo slim >"$DIR/slim.enabled"
+  ss_write_config
+  open_ports 80 8080 443
+  sleep 2
+  show
 }
 
 cmd_slim() {
@@ -364,8 +388,16 @@ slim_show() {
   local ip key; ip=$(cat "$DIR/ip")
   key=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(open(sys.argv[1]).read().strip(),safe=""))' "$DIR/ss.key")
   banner
-  printf '%s%s[ Evermore VPN — вставь в Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G1" "$R"
-  echo "ss://2022-blake3-aes-128-gcm:$key@$ip:8388#Evermore%20VPN"
+  if [ -f "$DIR/ws.path" ]; then
+    local p; p=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(open(sys.argv[1]).read().strip(),safe=""))' "$DIR/ws.path")
+    printf '%s%s[ Evermore VPN — для приложения Evermore VPN (маскировка под сайт) ]%s\n' "$B" "$G1" "$R"
+    echo "ss://2022-blake3-aes-128-gcm:$key@$ip:80?type=ws&path=$p#Evermore%20VPN"
+    echo
+    printf '%s%s[ Запасная — для Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G2" "$R"
+  else
+    printf '%s%s[ Evermore VPN — вставь в Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G1" "$R"
+  fi
+  echo "ss://2022-blake3-aes-128-gcm:$key@$ip:443#Evermore%20VPN"
   echo
   printf '%sЭта ссылка = доступ. Отозвать у всех: evermore-vpn rotate   ·   показать снова: evermore-vpn show%s\n' "$G3" "$R"
 }
@@ -470,6 +502,7 @@ case "${1:-}" in
   alt)       cmd_alt;;
   plain)     cmd_plain;;
   slim)      cmd_slim;;
+  ws)        cmd_ws;;
   status)    cmd_status;;
   relay)     shift; cmd_relay "$@";;
   uninstall) cmd_uninstall;;
