@@ -155,6 +155,7 @@ show() {
   banner
   reality_link
   alt_links
+  plain_links
   mtg_link
   echo
   printf '%sЭти ссылки = доступ. Дал кому-то — у него есть доступ.\n' "$G3"
@@ -266,6 +267,63 @@ alt_links() {
   echo "hysteria2://$(cat "$DIR/hy/pass")@$ip:4443/?insecure=1&sni=www.bing.com&obfs=salamander&obfs-password=$(cat "$DIR/hy/obfs")#Evermore%20VPN%20C"
 }
 
+
+# ---------------- Каналы без TLS (если провайдер режет весь зашифрованный трафик) ----------------
+#  D) VLESS + XHTTP без TLS (TCP 8080 — как тестовый файл, который у вас скачался)
+#  E) Shadowsocks-2022 (TCP/UDP 8388 — весь трафик выглядит как случайные байты)
+cmd_plain() {
+  need_root
+  [ -f "$DIR/reality.meta" ] && [ -f "$DIR/xray.json" ] || die "Сначала install"
+  banner
+  mapfile -t m <"$DIR/reality.meta"
+  local uuid="${m[0]}" port="${m[4]}"
+  [ -f "$DIR/ss.key" ] || head -c 16 /dev/urandom | base64 >"$DIR/ss.key"
+  say "Добавляю каналы D (HTTP 8080) и E (Shadowsocks 8388)…"
+  UUID="$uuid" SSKEY="$(cat "$DIR/ss.key")" python3 - "$DIR/xray.json" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+c = json.load(open(p))
+c["log"] = {"loglevel": "info"}
+c["inbounds"] = [i for i in c["inbounds"] if i.get("port") not in (8080, 8388)]
+c["inbounds"].append({
+  "listen": "0.0.0.0", "port": 8080, "protocol": "vless",
+  "settings": {"clients": [{"id": os.environ["UUID"]}], "decryption": "none"},
+  "streamSettings": {"network": "xhttp", "xhttpSettings": {"path": "/evm", "mode": "auto"}, "security": "none"},
+  "sniffing": {"enabled": True, "destOverride": ["http", "tls", "quic"]}})
+c["inbounds"].append({
+  "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
+  "settings": {"method": "2022-blake3-aes-128-gcm", "password": os.environ["SSKEY"], "network": "tcp,udp"}})
+json.dump(c, open(p, "w"), indent=2)
+PY
+  chmod 644 "$DIR/xray.json"
+  local extra=""
+  grep -q '"port": 2053' "$DIR/xray.json" && extra="-p 2053:2053 -p 2083:2083"
+  docker rm -f evermore-xray >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086
+  docker run -d --name evermore-xray --restart always --log-opt max-size=5m \
+    -v "$DIR/xray.json:/etc/xray/config.json:ro" \
+    -p "$port:443" $extra -p 8080:8080 -p 8388:8388 -p 8388:8388/udp \
+    "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+  echo plain >"$DIR/plain.enabled"
+  open_ports 8080 8388
+  if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow 8388/udp >/dev/null; fi
+  sleep 3
+  cmd_status
+  show
+}
+
+plain_links() {
+  [ -f "$DIR/plain.enabled" ] || return 0
+  local ip key; ip=$(cat "$DIR/ip"); key=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(open(sys.argv[1]).read().strip(),safe=""))' "$DIR/ss.key")
+  mapfile -t m <"$DIR/reality.meta"
+  echo
+  printf '%s%s[ Вариант D: XHTTP без TLS (порт 8080) ]%s\n' "$B" "$G2" "$R"
+  echo "vless://${m[0]}@$ip:8080?encryption=none&security=none&type=xhttp&path=%2Fevm&mode=auto#Evermore%20VPN%20D"
+  echo
+  printf '%s%s[ Вариант E: Shadowsocks-2022 (порт 8388) ]%s\n' "$B" "$G2" "$R"
+  echo "ss://2022-blake3-aes-128-gcm:$key@$ip:8388#Evermore%20VPN%20E"
+}
+
 # ---------------- commands ----------------
 cmd_install() {
   need_root
@@ -360,6 +418,7 @@ case "${1:-}" in
   show)      show;;
   rotate)    cmd_rotate;;
   alt)       cmd_alt;;
+  plain)     cmd_plain;;
   status)    cmd_status;;
   relay)     shift; cmd_relay "$@";;
   uninstall) cmd_uninstall;;
