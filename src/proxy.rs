@@ -1730,11 +1730,13 @@ async fn serve_core<R, W>(
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
             let last = BAD_LAST.load(Ordering::Relaxed);
-            if now.saturating_sub(last) >= 30 {
+            if now.saturating_sub(last) >= 5 {
                 BAD_LAST.store(now, Ordering::Relaxed);
+                let raw_hex: String = handshake[..16].iter().map(|b| format!("{:02x}", b)).collect();
+                let tag_hex: String = decrypted[56..64].iter().map(|b| format!("{:02x}", b)).collect();
                 lwarn!(
-                    "[{}] ЧУЖОЙ КЛЮЧ ×{}: к прокси стучится клиент со старым секретом. В Telegram (и других клиентах) удалите ВСЕ прокси и нажмите «Применить в Telegram» заново",
-                    label, n
+                    "[{}] BAD HS ×{} | raw={} | tag={} | secret={}…",
+                    label, n, raw_hex, tag_hex, hex::encode(&secret_bytes[..secret_bytes.len().min(2)])
                 );
             }
         }
