@@ -20,6 +20,8 @@ interface CoreLib : Library {
     fun evm_last_error(): Pointer?
     fun evm_free_string(p: Pointer?)
     fun evm_check_url(url: String): Int
+    fun evm_selftest(): Long
+    fun evm_logs(): Pointer?
 }
 
 object Core {
@@ -31,6 +33,12 @@ object Core {
     fun tx() = lib.evm_tx()
     fun rx() = lib.evm_rx()
     fun checkUrl(url: String) = lib.evm_check_url(url) == 0
+    /** -1 — ещё проверяется, 0 — сервер не ответил, >0 — мс */
+    fun selftest() = lib.evm_selftest()
+    fun logs(): String {
+        val p = lib.evm_logs() ?: return ""
+        return try { p.getString(0, "UTF-8") } finally { lib.evm_free_string(p) }
+    }
     fun lastError(): String {
         val p = lib.evm_last_error() ?: return ""
         return try { p.getString(0, "UTF-8") } finally { lib.evm_free_string(p) }
@@ -48,6 +56,8 @@ object VpnState {
     val totalUp = MutableStateFlow(0L)
     val totalDown = MutableStateFlow(0L)
     val error = MutableStateFlow("")
+    /** -1 проверяется, 0 не отвечает, >0 мс */
+    val selftest = MutableStateFlow(-1L)
 }
 
 /** Ссылка на сервер хранится только на телефоне. */

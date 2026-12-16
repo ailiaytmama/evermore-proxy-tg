@@ -34,6 +34,7 @@ struct State {
 fn set_error(msg: impl Into<String>) {
     let m = msg.into();
     log::error!("{m}");
+    let _ = &LOGS;
     if let Ok(mut e) = LAST_ERROR.lock() {
         *e = m;
     }
@@ -127,13 +128,91 @@ unsafe extern "C" fn on_traffic(st: *const TrafficStatus, _ctx: *mut std::ffi::c
     }
 }
 
+// ---------- журнал в памяти (его показывает приложение) ----------
+static LOGS: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
+static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+pub fn push_log(line: String) {
+    if let Ok(mut l) = LOGS.lock() {
+        if l.len() >= 300 {
+            l.pop_front();
+        }
+        l.push_back(line);
+    }
+}
+
+struct MemLogger;
+impl log::Log for MemLogger {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Info || m.target().starts_with("evermorevpn")
+    }
+    fn log(&self, r: &log::Record) {
+        if !self.enabled(r.metadata()) {
+            return;
+        }
+        let t = START.get_or_init(Instant::now).elapsed().as_secs_f32();
+        let target = r.target().split("::").next().unwrap_or("");
+        push_log(format!("{t:7.1} {:5} {target}: {}", r.level(), r.args()));
+    }
+    fn flush(&self) {}
+}
+static LOGGER: MemLogger = MemLogger;
+
 fn init_logging() {
-    #[cfg(target_os = "android")]
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_tag("EvermoreVPN")
-            .with_max_level(log::LevelFilter::Info),
-    );
+    START.get_or_init(Instant::now);
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Debug);
+    }
+}
+
+// ---------- самопроверка: открыть страницу через локальный SOCKS ----------
+static SELFTEST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+
+async fn selftest_once() -> Result<u64, String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let t0 = Instant::now();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", LOCAL_SOCKS_PORT))
+        .await
+        .map_err(|e| format!("локальный SOCKS: {e}"))?;
+    s.write_all(&[5, 1, 0]).await.map_err(|e| e.to_string())?;
+    let mut b2 = [0u8; 2];
+    s.read_exact(&mut b2).await.map_err(|e| format!("SOCKS приветствие: {e}"))?;
+    let host = b"www.gstatic.com";
+    let mut req = vec![5, 1, 0, 3, host.len() as u8];
+    req.extend_from_slice(host);
+    req.extend_from_slice(&80u16.to_be_bytes());
+    s.write_all(&req).await.map_err(|e| e.to_string())?;
+    let mut head = [0u8; 4];
+    s.read_exact(&mut head).await.map_err(|e| format!("SOCKS ответ: {e}"))?;
+    if head[1] != 0 {
+        return Err(format!("SOCKS отказ, код {}", head[1]));
+    }
+    let skip = match head[3] {
+        1 => 4 + 2,
+        4 => 16 + 2,
+        3 => {
+            let mut l = [0u8; 1];
+            s.read_exact(&mut l).await.map_err(|e| e.to_string())?;
+            l[0] as usize + 2
+        }
+        _ => 0,
+    };
+    let mut tmp = vec![0u8; skip];
+    s.read_exact(&mut tmp).await.map_err(|e| e.to_string())?;
+    s.write_all(b"GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n")
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 64];
+    let n = s.read(&mut buf).await.map_err(|e| format!("ответ сервера: {e}"))?;
+    if n == 0 {
+        return Err("сервер закрыл соединение (неверный ключ или сервер не пускает)".into());
+    }
+    let line = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+    if line.starts_with("HTTP/") {
+        Ok(t0.elapsed().as_millis() as u64)
+    } else {
+        Err(format!("странный ответ: {line}"))
+    }
 }
 
 fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
@@ -181,7 +260,7 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         .close_fd_on_drop(true)
         .dns(ArgDns::Virtual)
         .ipv6_enabled(false)
-        .verbosity(log::LevelFilter::Warn);
+        .verbosity(log::LevelFilter::Info);
 
     TX.store(0, Ordering::Relaxed);
     RX.store(0, Ordering::Relaxed);
@@ -197,6 +276,27 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
         t2.cancel();
     });
 
+    SELFTEST.store(-1, Ordering::Relaxed);
+    rt.spawn(async {
+        log::info!("Проверка: открываю тестовую страницу через сервер…");
+        let r = tokio::time::timeout(Duration::from_secs(10), selftest_once()).await;
+        match r {
+            Ok(Ok(ms)) => {
+                log::info!("Проверка: сервер отвечает, {ms} мс");
+                SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed);
+            }
+            Ok(Err(e)) => {
+                log::error!("Проверка не прошла: {e}");
+                SELFTEST.store(0, Ordering::Relaxed);
+            }
+            Err(_) => {
+                log::error!("Проверка не прошла: нет ответа за 10 секунд");
+                SELFTEST.store(0, Ordering::Relaxed);
+            }
+        }
+    });
+
+    log::info!("Сервер {}:{} · {}", srv.host, srv.port, srv.method);
     RUNNING.store(true, Ordering::Relaxed);
     *STATE.lock().map_err(|_| "lock")? = Some(State { rt, token });
     Ok(())
@@ -248,6 +348,21 @@ pub extern "C" fn evm_tx() -> i64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn evm_rx() -> i64 {
     RX.load(Ordering::Relaxed) as i64
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn evm_selftest() -> i64 {
+    SELFTEST.load(Ordering::Relaxed)
+}
+
+/// Журнал (последние строки). Освобождать через evm_free_string.
+#[unsafe(no_mangle)]
+pub extern "C" fn evm_logs() -> *mut c_char {
+    let s = LOGS
+        .lock()
+        .map(|l| l.iter().cloned().collect::<Vec<_>>().join("\n"))
+        .unwrap_or_default();
+    CString::new(s.replace('\0', " ")).unwrap_or_default().into_raw()
 }
 
 #[unsafe(no_mangle)]

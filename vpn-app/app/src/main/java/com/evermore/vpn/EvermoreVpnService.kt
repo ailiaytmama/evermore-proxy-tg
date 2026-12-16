@@ -53,6 +53,7 @@ class EvermoreVpnService : VpnService() {
         if (VpnState.phase.value == VpnPhase.On) return
         VpnState.phase.value = VpnPhase.Connecting
         VpnState.error.value = ""
+        VpnState.selftest.value = -1
         scope.launch {
             val url = Prefs.url(this@EvermoreVpnService)
             if (url.isBlank()) { fail("Сначала вставь ссылку на сервер"); return@launch }
@@ -96,6 +97,7 @@ class EvermoreVpnService : VpnService() {
                 VpnState.upSpeed.value = (tx - lastTx).coerceAtLeast(0)
                 VpnState.downSpeed.value = (rx - lastRx).coerceAtLeast(0)
                 VpnState.totalUp.value = tx; VpnState.totalDown.value = rx
+                VpnState.selftest.value = Core.selftest()
                 lastTx = tx; lastRx = rx
             }
         }

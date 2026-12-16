@@ -18,49 +18,52 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Светлая бело-серая палитра; акцент — цвет шерсти волка. */
 object Palette {
-    val night = Color(0xFF070B1A)
-    val night2 = Color(0xFF0E1430)
-    val sky = Color(0xFF2FA8F5)
-    val violet = Color(0xFF7A5CFF)
-    val aqua = Color(0xFF39E1D6)
-    val rose = Color(0xFFFF5FA8)
-    val text = Color(0xFFF4F7FF)
-    val textDim = Color(0xB3E6ECFF)
-    val good = Color(0xFF5BF2B0)
-    val warn = Color(0xFFFFC25B)
-    val bad = Color(0xFFFF6B81)
+    val bgTop = Color(0xFFFBFCFE)
+    val bgBottom = Color(0xFFE6EAF1)
+    val ice = Color(0xFFBFD6FF)
+    val lavender = Color(0xFFDCD2FF)
+    val mint = Color(0xFFCFF1EC)
+    val peach = Color(0xFFFFE1D6)
+    val text = Color(0xFF1A2030)
+    val textDim = Color(0xFF667085)
+    val fur = Color(0xFF5C6C88)
+    val furDark = Color(0xFF3A4560)
+    val good = Color(0xFF1F9D68)
+    val warn = Color(0xFFD08A12)
+    val bad = Color(0xFFE0485F)
+    val shadow = Color(0xFF7C8AA5)
 }
 
-/**
- * Живой фон: медленно плавающие цветные «капли» под матовым стеклом.
- * [energy] 0..1 — насколько ярко (при включённом VPN фон оживает).
- */
+/** Светлый «жидкий» фон: мягкие пастельные пятна медленно плавают. */
 @Composable
 fun LiquidBackground(energy: Float, content: @Composable BoxScope.() -> Unit) {
     val t = rememberInfiniteTransition(label = "bg")
     val phase by t.animateFloat(
         initialValue = 0f, targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(28000, easing = LinearEasing), RepeatMode.Restart),
         label = "phase"
     )
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Palette.night2, Palette.night)))
+            .background(Brush.verticalGradient(listOf(Palette.bgTop, Palette.bgBottom)))
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height
-            val boost = 0.55f + 0.45f * energy
+            val boost = 0.75f + 0.25f * energy
             fun blob(c: Color, cx: Float, cy: Float, r: Float, a: Float) {
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -70,18 +73,18 @@ fun LiquidBackground(energy: Float, content: @Composable BoxScope.() -> Unit) {
                     radius = r, center = Offset(cx, cy)
                 )
             }
-            blob(Palette.sky, w * (0.25f + 0.10f * cos(phase)), h * (0.22f + 0.06f * sin(phase * 2)), w * 0.85f, 0.55f)
-            blob(Palette.violet, w * (0.85f + 0.08f * sin(phase)), h * (0.38f + 0.07f * cos(phase)), w * 0.75f, 0.50f)
-            blob(Palette.aqua, w * (0.35f + 0.12f * sin(phase + 1.3f)), h * (0.78f + 0.05f * cos(phase * 1.5f)), w * 0.70f, 0.32f)
-            blob(Palette.rose, w * (0.95f + 0.05f * cos(phase + 2f)), h * (0.92f + 0.04f * sin(phase)), w * 0.55f, 0.22f)
+            blob(Palette.ice, w * (0.20f + 0.10f * cos(phase)), h * (0.20f + 0.06f * sin(phase * 2)), w * 0.85f, 0.75f)
+            blob(Palette.lavender, w * (0.90f + 0.07f * sin(phase)), h * (0.40f + 0.06f * cos(phase)), w * 0.75f, 0.70f)
+            blob(Palette.mint, w * (0.30f + 0.12f * sin(phase + 1.3f)), h * (0.80f + 0.05f * cos(phase * 1.5f)), w * 0.70f, 0.65f)
+            blob(Palette.peach, w * (0.95f + 0.05f * cos(phase + 2f)), h * (0.95f + 0.04f * sin(phase)), w * 0.55f, 0.55f)
         }
         content()
     }
 }
 
 /**
- * Панель «жидкое стекло»: полупрозрачная заливка, светящийся край
- * и блик сверху, как у стеклянной капли.
+ * Панель «жидкое стекло» для светлой темы: молочная полупрозрачная заливка,
+ * мягкая тень, белый светящийся край и блик сверху.
  */
 @Composable
 fun Glass(
@@ -89,25 +92,26 @@ fun Glass(
     shape: Shape = RoundedCornerShape(28.dp),
     tint: Color = Color.White,
     strength: Float = 1f,
+    elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier
+            .shadow(elevation, shape, clip = false, ambientColor = Palette.shadow.copy(alpha = 0.25f), spotColor = Palette.shadow.copy(alpha = 0.30f))
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    listOf(tint.copy(alpha = 0.17f * strength), tint.copy(alpha = 0.06f * strength))
+                    listOf(tint.copy(alpha = (0.70f * strength).coerceAtMost(1f)), tint.copy(alpha = (0.42f * strength).coerceAtMost(1f)))
                 )
             )
             .drawWithContent {
                 drawContent()
-                // блик в верхней части стекла
                 drawOval(
                     brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.16f * strength), Color.Transparent),
+                        listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
                         startY = 0f, endY = size.height * 0.45f
                     ),
-                    topLeft = Offset(size.width * 0.06f, -size.height * 0.18f),
+                    topLeft = Offset(size.width * 0.06f, -size.height * 0.20f),
                     size = Size(size.width * 0.88f, size.height * 0.55f)
                 )
             }
@@ -115,10 +119,10 @@ fun Glass(
                 1.dp,
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.60f),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.White.copy(alpha = 0.30f)
+                        Color.White.copy(alpha = 0.95f),
+                        Color(0xFFB8C1D1).copy(alpha = 0.35f),
+                        Color(0xFFB8C1D1).copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.80f)
                     ),
                     start = Offset.Zero, end = Offset.Infinite
                 ),

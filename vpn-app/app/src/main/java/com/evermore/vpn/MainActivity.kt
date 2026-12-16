@@ -2,6 +2,7 @@ package com.evermore.vpn
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -9,6 +10,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,9 +23,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,6 +40,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -46,15 +52,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.NetworkPing
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,6 +82,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,16 +104,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        )
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                EvermoreScreen(
-                    onToggle = { toggle() }
-                )
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                EvermoreScreen(onToggle = { toggle() })
             }
         }
     }
@@ -133,17 +145,23 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     val totalUp by VpnState.totalUp.collectAsState()
     val totalDown by VpnState.totalDown.collectAsState()
     val error by VpnState.error.collectAsState()
+    val selftest by VpnState.selftest.collectAsState()
 
     var url by remember { mutableStateOf(Prefs.url(ctx)) }
     val server = remember(url) { parseServer(url) }
     var ping by remember { mutableStateOf<Long?>(null) }
     var pinging by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showLog by remember { mutableStateOf(false) }
+    var logText by remember { mutableStateOf("") }
 
     val on = phase == VpnPhase.On
     val energy by animateFloatAsState(if (on) 1f else 0f, tween(900), label = "energy")
 
     LaunchedEffect(on) { while (on) { now = System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(showLog) {
+        while (showLog) { logText = withContext(Dispatchers.IO) { Core.logs() }; delay(1500) }
+    }
 
     fun doPing() {
         val s = server ?: return
@@ -168,16 +186,22 @@ fun EvermoreScreen(onToggle: () -> Unit) {
 
                 // ---------- шапка ----------
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glass(Modifier.size(52.dp), CircleShape, elevation = 6.dp) {
+                        Image(
+                            painterResource(R.drawable.ic_wolf), contentDescription = null,
+                            modifier = Modifier.align(Alignment.Center).size(50.dp)
+                        )
+                    }
+                    Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Evermore", color = Palette.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-                        Text("VPN", color = Palette.textDim, fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 4.sp)
+                        Text("Evermore", color = Palette.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                        Text("VPN", color = Palette.textDim, fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 4.sp)
                     }
                     StatusPill(phase)
                 }
 
-                Spacer(Modifier.height(36.dp))
+                Spacer(Modifier.height(34.dp))
 
-                // ---------- кнопка-капля ----------
                 PowerOrb(phase = phase, onClick = onToggle)
 
                 Spacer(Modifier.height(22.dp))
@@ -195,18 +219,28 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     color = if (phase == VpnPhase.Error) Palette.bad else Palette.textDim,
                     fontSize = 15.sp, textAlign = TextAlign.Center
                 )
+                if (on) {
+                    Spacer(Modifier.height(10.dp))
+                    val (st, stColor) = when {
+                        selftest < 0 -> "Проверяем сервер…" to Palette.textDim
+                        selftest == 0L -> "Сервер не отвечает — открой журнал" to Palette.bad
+                        else -> "Сервер отвечает · $selftest мс" to Palette.good
+                    }
+                    Glass(shape = RoundedCornerShape(50), elevation = 4.dp) {
+                        Text(st, color = stColor, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                }
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(26.dp))
 
-                // ---------- скорость ----------
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    StatCard(Modifier.weight(1f), Icons.Rounded.ArrowDownward, "Загрузка", formatSpeed(down), formatBytes(totalDown), Palette.aqua)
-                    StatCard(Modifier.weight(1f), Icons.Rounded.ArrowUpward, "Отдача", formatSpeed(up), formatBytes(totalUp), Palette.violet)
+                    StatCard(Modifier.weight(1f), Icons.Rounded.ArrowDownward, "Загрузка", formatSpeed(down), formatBytes(totalDown))
+                    StatCard(Modifier.weight(1f), Icons.Rounded.ArrowUpward, "Отдача", formatSpeed(up), formatBytes(totalUp))
                 }
 
                 Spacer(Modifier.height(14.dp))
 
-                // ---------- сервер ----------
                 if (server == null) {
                     Glass(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(20.dp)) {
@@ -226,8 +260,8 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     Glass(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Glass(Modifier.size(44.dp), CircleShape, tint = Palette.sky, strength = 1.4f) {
-                                    Icon(Icons.Rounded.Public, null, tint = Palette.text, modifier = Modifier.align(Alignment.Center).size(24.dp))
+                                Glass(Modifier.size(44.dp), CircleShape, tint = Palette.ice, strength = 1.2f, elevation = 3.dp) {
+                                    Icon(Icons.Rounded.Public, null, tint = Palette.furDark, modifier = Modifier.align(Alignment.Center).size(24.dp))
                                 }
                                 Spacer(Modifier.size(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -239,10 +273,35 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                             Spacer(Modifier.height(16.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 GlassButton("Пинг", Icons.Rounded.NetworkPing, Modifier.weight(1f)) { doPing() }
-                                GlassButton("Новая ссылка", Icons.Rounded.ContentPaste, Modifier.weight(1f)) {
+                                GlassButton("Ссылка", Icons.Rounded.ContentPaste, Modifier.weight(1f)) {
                                     if (on) VpnState.error.value = "Сначала отключись"
                                     else pasteUrl(ctx)?.let { url = it }
                                 }
+                                GlassButton("Журнал", Icons.Rounded.Terminal, Modifier.weight(1f)) { showLog = !showLog }
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(showLog, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Glass(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Журнал", color = Palette.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                SmallGlassIcon(Icons.Rounded.Refresh) { scope.launch { logText = withContext(Dispatchers.IO) { Core.logs() } } }
+                                Spacer(Modifier.size(8.dp))
+                                SmallGlassIcon(Icons.Rounded.ContentCopy) {
+                                    val cm = ctx.getSystemService(ClipboardManager::class.java)
+                                    cm.setPrimaryClip(ClipData.newPlainText("Evermore VPN log", logText))
+                                    VpnState.error.value = "Журнал скопирован"
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Box(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                                Text(
+                                    logText.lines().takeLast(80).joinToString("\n").ifBlank { "Пока пусто. Подключись — здесь появятся записи." },
+                                    color = Palette.furDark, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp
+                                )
                             }
                         }
                     }
@@ -254,7 +313,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                 }
 
                 Spacer(Modifier.height(24.dp))
-                Text("Личный сервер · доступ только по твоей ссылке", color = Palette.textDim.copy(alpha = 0.5f), fontSize = 12.sp)
+                Text("Личный сервер · доступ только по твоей ссылке", color = Palette.textDim.copy(alpha = 0.6f), fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -292,7 +351,7 @@ private fun StatusPill(phase: VpnPhase) {
         VpnPhase.Error -> "Ошибка" to Palette.bad
         VpnPhase.Off -> "Выключен" to Palette.textDim
     }
-    Glass(shape = RoundedCornerShape(50)) {
+    Glass(shape = RoundedCornerShape(50), elevation = 6.dp) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(color, CircleShape))
             Spacer(Modifier.size(8.dp))
@@ -306,51 +365,49 @@ private fun PowerOrb(phase: VpnPhase, onClick: () -> Unit) {
     val on = phase == VpnPhase.On
     val busy = phase == VpnPhase.Connecting
     val t = rememberInfiniteTransition(label = "orb")
-    val pulse by t.animateFloat(1f, 1.08f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    val pulse by t.animateFloat(1f, 1.07f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400)), label = "spin")
     val glow by animateColorAsState(
-        when (phase) { VpnPhase.On -> Palette.sky; VpnPhase.Connecting -> Palette.violet; VpnPhase.Error -> Palette.bad; else -> Color.White },
+        when (phase) { VpnPhase.On -> Palette.fur; VpnPhase.Connecting -> Palette.lavender; VpnPhase.Error -> Palette.bad; else -> Palette.ice },
         tween(600), label = "glow"
     )
     val pressed = remember { MutableInteractionSource() }
 
     Box(Modifier.size(250.dp), contentAlignment = Alignment.Center) {
-        // свечение и кольцо
         Canvas(Modifier.fillMaxSize().scale(if (on) pulse else 1f)) {
             val r = size.minDimension / 2
             drawCircle(
-                Brush.radialGradient(listOf(glow.copy(alpha = if (on) 0.55f else 0.18f), Color.Transparent), radius = r),
+                Brush.radialGradient(listOf(glow.copy(alpha = if (on) 0.45f else 0.35f), Color.Transparent), radius = r),
                 radius = r
             )
             if (busy) {
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(Color.Transparent, Palette.violet, Palette.sky)),
+                    brush = Brush.sweepGradient(listOf(Color.Transparent, Palette.fur.copy(alpha = 0.4f), Palette.furDark)),
                     startAngle = spin, sweepAngle = 260f, useCenter = false,
                     topLeft = Offset(r * 0.18f, r * 0.18f),
                     size = androidx.compose.ui.geometry.Size(r * 1.64f, r * 1.64f),
-                    style = Stroke(width = 6.dp.toPx())
+                    style = Stroke(width = 5.dp.toPx())
                 )
             }
         }
-        // сама стеклянная капля
         Glass(
             Modifier
                 .size(190.dp)
                 .clickable(interactionSource = pressed, indication = null, onClick = onClick),
             CircleShape,
-            tint = if (on) Palette.sky else Color.White,
-            strength = if (on) 1.6f else 1.1f
+            strength = 1.15f,
+            elevation = 18.dp
         ) {
             if (on) {
                 Box(
                     Modifier.fillMaxSize().background(
-                        Brush.linearGradient(listOf(Palette.sky.copy(alpha = 0.55f), Palette.violet.copy(alpha = 0.45f)))
+                        Brush.linearGradient(listOf(Palette.fur.copy(alpha = 0.92f), Palette.furDark.copy(alpha = 0.95f)))
                     )
                 )
             }
             Icon(
                 Icons.Rounded.PowerSettingsNew, contentDescription = "Подключить",
-                tint = if (on) Color.White else Palette.text.copy(alpha = 0.85f),
+                tint = if (on) Color.White else Palette.fur,
                 modifier = Modifier.align(Alignment.Center).size(72.dp)
             )
         }
@@ -358,11 +415,11 @@ private fun PowerOrb(phase: VpnPhase, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatCard(modifier: Modifier, icon: ImageVector, label: String, speed: String, total: String, accent: Color) {
+private fun StatCard(modifier: Modifier, icon: ImageVector, label: String, speed: String, total: String) {
     Glass(modifier) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
+                Icon(icon, null, tint = Palette.fur, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
                 Text(label, color = Palette.textDim, fontSize = 13.sp)
             }
@@ -382,7 +439,7 @@ private fun PingBadge(ping: Long?, pinging: Boolean) {
         ping < 200 -> "$ping мс" to Palette.warn
         else -> "$ping мс" to Palette.bad
     }
-    Glass(shape = RoundedCornerShape(50), tint = color, strength = 0.9f) {
+    Glass(shape = RoundedCornerShape(50), elevation = 3.dp) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Shield, null, tint = color, modifier = Modifier.size(14.dp))
             Spacer(Modifier.size(4.dp))
@@ -393,14 +450,21 @@ private fun PingBadge(ping: Long?, pinging: Boolean) {
 
 @Composable
 private fun GlassButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Glass(modifier.clickable(onClick = onClick), RoundedCornerShape(18.dp), strength = 1.2f) {
+    Glass(modifier.clickable(onClick = onClick), RoundedCornerShape(18.dp), elevation = 4.dp) {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 13.dp, horizontal = 12.dp),
+            Modifier.fillMaxWidth().padding(vertical = 13.dp, horizontal = 8.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, tint = Palette.text, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(text, color = Palette.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Icon(icon, null, tint = Palette.furDark, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(text, color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
+    }
+}
+
+@Composable
+private fun SmallGlassIcon(icon: ImageVector, onClick: () -> Unit) {
+    Glass(Modifier.size(36.dp).clickable(onClick = onClick), CircleShape, elevation = 3.dp) {
+        Icon(icon, null, tint = Palette.furDark, modifier = Modifier.align(Alignment.Center).size(18.dp))
     }
 }
