@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+# =====================================================================
+#   EVERMORE PROXY TG  —  личный прокси для Telegram на своём сервере
+# =====================================================================
+#  Что ставит (Ubuntu 22.04/24.04 или Debian 12, нужен root):
+#   1) mtg v2  — MTProto-прокси с FakeTLS. Подключается прямо в Telegram
+#      на любом устройстве (телефон, ПК, планшет), без приложений.
+#   2) Xray VLESS+Reality — запасной канал, если MTProto начнут резать.
+#      Нужен клиент (v2rayNG / Hiddify / Happ / v2RayTun).
+#
+#  Команды:
+#   Установка одной командой (на сервере, от root):
+#   curl -fsSL https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/main/vpn/evermore-vpn.sh | bash -s install
+#
+#   bash evermore-vpn.sh install [--domain сайт] [--mtg-port 8443]
+#                                [--reality-port 443] [--no-reality]
+#   bash evermore-vpn.sh show      — снова показать ссылки
+#   bash evermore-vpn.sh rotate    — новый секрет (старые ссылки умрут)
+#   bash evermore-vpn.sh status    — проверить, что всё живо
+#   bash evermore-vpn.sh relay <IP_зарубежного_сервера> [порты...]
+#        — запускать на ВТОРОМ сервере (внутри страны): пробрасывает
+#          порты на зарубежный. Помогает при «белых списках».
+#   bash evermore-vpn.sh uninstall
+# =====================================================================
+set -euo pipefail
+
+DIR=/etc/evermore
+MTG_IMG="nineseconds/mtg:2"
+XRAY_IMG="ghcr.io/xtls/xray-core:latest"
+G1=$'\e[38;5;148m'; G2=$'\e[38;5;106m'; G3=$'\e[38;5;64m'; R=$'\e[0m'; B=$'\e[1m'
+
+banner() {
+  printf '%s' "$G1"
+  cat <<'EOF'
+ ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+ █  E V E R M O R E   P R O X Y  TG  █
+ █▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█
+EOF
+  printf '%s' "$G2"; echo "   ▶ PRESS START                 ● ●"; printf '%s\n' "$R"
+}
+say()  { printf '%s▸ %s%s\n' "$G2" "$*" "$R"; }
+die()  { printf '\e[31m✖ %s%s\n' "$*" "$R" >&2; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || die "Запусти от root (sudo -i)"; }
+
+public_ip() {
+  curl -4 -fsS --max-time 5 https://api.ipify.org 2>/dev/null \
+  || curl -4 -fsS --max-time 5 https://ifconfig.me 2>/dev/null \
+  || hostname -I | awk '{print $1}'
+}
+
+install_docker() {
+  if ! command -v docker >/dev/null; then
+    say "Ставлю Docker…"
+    curl -fsSL https://get.docker.com | sh >/dev/null
+  fi
+  systemctl enable --now docker >/dev/null 2>&1 || true
+}
+
+tune_net() {
+  say "Включаю BBR и сетевой тюнинг (меньше задержка)…"
+  cat >/etc/sysctl.d/99-evermore.conf <<EOF
+net.core.default_qdisc=fq
+net.ipv4.tcp_congestion_control=bbr
+net.ipv4.tcp_fastopen=3
+net.ipv4.tcp_slow_start_after_idle=0
+net.ipv4.tcp_keepalive_time=300
+EOF
+  sysctl --system >/dev/null 2>&1 || true
+}
+
+open_ports() {
+  if command -v ufw >/dev/null && ufw status | grep -q active; then
+    for p in "$@"; do ufw allow "$p"/tcp >/dev/null; done
+  fi
+}
+
+# ---------------- MTProto (mtg) ----------------
+mtg_up() {
+  local domain="$1" port="$2"
+  docker pull -q "$MTG_IMG" >/dev/null
+  local secret
+  secret=$(docker run --rm "$MTG_IMG" generate-secret --hex "$domain")
+  cat >"$DIR/mtg.toml" <<EOF
+secret = "$secret"
+bind-to = "0.0.0.0:3128"
+EOF
+  chmod 600 "$DIR/mtg.toml"
+  docker rm -f evermore-mtg >/dev/null 2>&1 || true
+  docker run -d --name evermore-mtg --restart always \
+    --log-opt max-size=5m \
+    -v "$DIR/mtg.toml:/config.toml:ro" \
+    -p "$port:3128" "$MTG_IMG" run /config.toml >/dev/null
+  echo "$domain" >"$DIR/mtg.domain"; echo "$port" >"$DIR/mtg.port"
+}
+
+mtg_link() {
+  [ -f "$DIR/mtg.toml" ] || return 0
+  local ip port secret
+  ip=$(cat "$DIR/ip"); port=$(cat "$DIR/mtg.port")
+  secret=$(grep -oP 'secret = "\K[^"]+' "$DIR/mtg.toml")
+  echo
+  printf '%s%s[ Бонус: прокси для Telegram без VPN — открой ссылку на телефоне ]%s\n' "$B" "$G1" "$R"
+  echo "tg://proxy?server=$ip&port=$port&secret=$secret"
+  echo "https://t.me/proxy?server=$ip&port=$port&secret=$secret"
+}
+
+# ---------------- VLESS + Reality (Xray) ----------------
+reality_up() {
+  local port="$1" sni="$2"
+  docker pull -q "$XRAY_IMG" >/dev/null
+  local keys priv pub uuid sid
+  keys=$(docker run --rm "$XRAY_IMG" x25519)
+  priv=$(echo "$keys" | grep -iE 'private' | awk -F': *' '{print $2}' | tr -d '[:space:]')
+  pub=$(echo "$keys"  | grep -iE 'public|password' | head -1 | awk -F': *' '{print $2}' | tr -d '[:space:]')
+  [ -n "$priv" ] && [ -n "$pub" ] || die "Не удалось сгенерировать ключи Reality"
+  uuid=$(cat /proc/sys/kernel/random/uuid)
+  sid=$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  cat >"$DIR/xray.json" <<EOF
+{
+  "log": {"loglevel": "warning"},
+  "inbounds": [{
+    "listen": "0.0.0.0", "port": 443, "protocol": "vless",
+    "settings": {"clients": [{"id": "$uuid", "flow": "xtls-rprx-vision"}], "decryption": "none"},
+    "streamSettings": {
+      "network": "tcp", "security": "reality",
+      "realitySettings": {
+        "dest": "$sni:443", "serverNames": ["$sni"],
+        "privateKey": "$priv", "shortIds": ["$sid"]
+      }
+    },
+    "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}
+  }],
+  "outbounds": [{"protocol": "freedom"}, {"protocol": "blackhole", "tag": "block"}]
+}
+EOF
+  chmod 600 "$DIR/xray.json"
+  printf '%s\n%s\n%s\n%s\n%s\n' "$uuid" "$pub" "$sid" "$sni" "$port" >"$DIR/reality.meta"
+  docker rm -f evermore-xray >/dev/null 2>&1 || true
+  docker run -d --name evermore-xray --restart always \
+    --log-opt max-size=5m \
+    -v "$DIR/xray.json:/etc/xray/config.json:ro" \
+    -p "$port:443" "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+}
+
+reality_link() {
+  [ -f "$DIR/reality.meta" ] || return 0
+  local ip; ip=$(cat "$DIR/ip")
+  mapfile -t m <"$DIR/reality.meta"   # uuid pub sid sni port
+  echo
+  printf '%s%s[ VPN (VLESS+Reality) — вставь в Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G2" "$R"
+  echo "vless://${m[0]}@$ip:${m[4]}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=${m[3]}&fp=chrome&pbk=${m[1]}&sid=${m[2]}&type=tcp#Evermore-Reality"
+}
+
+show() {
+  banner
+  reality_link
+  mtg_link
+  echo
+  printf '%sЭти ссылки = доступ. Дал кому-то — у него есть доступ.\n' "$G3"
+  printf 'Отозвать у всех: evermore-vpn rotate   ·   показать снова: evermore-vpn show%s\n' "$R"
+}
+
+# ---------------- commands ----------------
+cmd_install() {
+  need_root
+  local domain="www.microsoft.com" mtg_port=8443 r_port=443 reality=1
+  local r_sni="www.microsoft.com"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --domain) domain="$2"; shift 2;;
+      --mtg-port) mtg_port="$2"; shift 2;;
+      --reality-port) r_port="$2"; shift 2;;
+      --reality-sni) r_sni="$2"; shift 2;;
+      --no-reality) reality=0; shift;;
+      *) die "Неизвестный параметр: $1";;
+    esac
+  done
+  [ "$mtg_port" != "$r_port" ] || die "Порты mtg и Reality должны отличаться"
+  banner
+  mkdir -p "$DIR"; chmod 700 "$DIR"
+  curl -fsSL --max-time 30 -o /usr/local/bin/evermore-vpn \
+    https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/main/vpn/evermore-vpn.sh \
+    && chmod +x /usr/local/bin/evermore-vpn || true
+  public_ip >"$DIR/ip"
+  install_docker
+  tune_net
+  if [ "$reality" = 1 ]; then
+    say "Поднимаю VPN (VLESS+Reality) на порту $r_port…"
+    reality_up "$r_port" "$r_sni"
+  fi
+  say "Поднимаю прокси для Telegram (FakeTLS) на порту $mtg_port…"
+  mtg_up "$domain" "$mtg_port"
+  if [ "$reality" = 1 ]; then
+    open_ports "$mtg_port" "$r_port"
+  else
+    open_ports "$mtg_port"
+  fi
+  sleep 2
+  cmd_status
+  show
+}
+
+cmd_rotate() {
+  need_root
+  [ -f "$DIR/mtg.domain" ] || die "Сначала install"
+  say "Меняю секреты — все старые ссылки перестанут работать…"
+  mtg_up "$(cat "$DIR/mtg.domain")" "$(cat "$DIR/mtg.port")"
+  if [ -f "$DIR/reality.meta" ]; then
+    mapfile -t m <"$DIR/reality.meta"
+    reality_up "${m[4]}" "${m[3]}"
+  fi
+  show
+}
+
+cmd_status() {
+  for c in evermore-mtg evermore-xray; do
+    if docker inspect "$c" >/dev/null 2>&1; then
+      st=$(docker inspect -f '{{.State.Status}}' "$c")
+      printf '%s● %-14s %s%s\n' "$G1" "$c" "$st" "$R"
+    fi
+  done
+}
+
+cmd_relay() {
+  need_root
+  local target="${1:-}"; shift || true
+  [ -n "$target" ] || die "Укажи IP зарубежного сервера: relay 1.2.3.4 [443 8443]"
+  local ports=("$@"); [ ${#ports[@]} -gt 0 ] || ports=(443 8443)
+  banner
+  say "Ретранслятор: этот сервер → $target (порты ${ports[*]})"
+  echo 'net.ipv4.ip_forward=1' >/etc/sysctl.d/98-evermore-relay.conf
+  sysctl --system >/dev/null 2>&1 || true
+  for p in "${ports[@]}"; do
+    iptables -t nat -C PREROUTING -p tcp --dport "$p" -j DNAT --to-destination "$target:$p" 2>/dev/null \
+      || iptables -t nat -A PREROUTING -p tcp --dport "$p" -j DNAT --to-destination "$target:$p"
+    iptables -t nat -C POSTROUTING -p tcp -d "$target" --dport "$p" -j MASQUERADE 2>/dev/null \
+      || iptables -t nat -A POSTROUTING -p tcp -d "$target" --dport "$p" -j MASQUERADE
+    open_ports "$p"
+  done
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq iptables-persistent >/dev/null 2>&1 || true
+  netfilter-persistent save >/dev/null 2>&1 || iptables-save >/etc/iptables/rules.v4 || true
+  say "Готово. В ссылках замени IP зарубежного сервера на IP этого: $(public_ip)"
+}
+
+cmd_uninstall() {
+  need_root
+  docker rm -f evermore-mtg evermore-xray >/dev/null 2>&1 || true
+  rm -rf "$DIR" /etc/sysctl.d/99-evermore.conf
+  say "Удалено."
+}
+
+case "${1:-}" in
+  install)   shift; cmd_install "$@";;
+  show)      show;;
+  rotate)    cmd_rotate;;
+  status)    cmd_status;;
+  relay)     shift; cmd_relay "$@";;
+  uninstall) cmd_uninstall;;
+  *) banner; sed -n '2,25p' "$0";;
+esac
