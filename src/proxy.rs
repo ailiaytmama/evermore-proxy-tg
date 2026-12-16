@@ -1720,7 +1720,24 @@ async fn serve_core<R, W>(
     let proto = LittleEndian::read_u32(proto_tag);
     if !valid_proto(proto) {
         STATS.connections_bad.fetch_add(1, Ordering::Relaxed);
-        lwarn!("[{}] bad handshake (wrong secret or proto)", label);
+        // Evermore: вместо спама — одна понятная строка раз в 30 секунд.
+        {
+            static BAD_LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            static BAD_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = BAD_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let last = BAD_LAST.load(Ordering::Relaxed);
+            if now.saturating_sub(last) >= 30 {
+                BAD_LAST.store(now, Ordering::Relaxed);
+                lwarn!(
+                    "[{}] ЧУЖОЙ КЛЮЧ ×{}: к прокси стучится клиент со старым секретом. В Telegram (и других клиентах) удалите ВСЕ прокси и нажмите «Применить в Telegram» заново",
+                    label, n
+                );
+            }
+        }
         return;
     }
 
