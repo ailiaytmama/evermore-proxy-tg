@@ -5,6 +5,7 @@ pub mod faketls;
 pub mod proxy;
 pub mod ws;
 pub mod balancer;
+pub mod dpi;
 
 use config::*;
 use once_cell::sync::OnceCell;

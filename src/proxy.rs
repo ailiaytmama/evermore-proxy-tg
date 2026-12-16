@@ -647,11 +647,10 @@ impl CfWorkerPool {
         fallback_dst: String,
         dc: i32,
     ) -> Option<(RawWebSocket, String)> {
-        let secure = !DISABLE_SECURE.load(Ordering::Relaxed);
         let query = format!("dst={}&dc={}", fallback_dst, dc);
         let path = format!("/apiws?{}", query);
         for worker_domain in self.available_domains(worker_domains).await {
-            match ws_connect_full_opts(&worker_domain, &worker_domain, &path, 8.0, None, Some(secure))
+            match connect_worker_ws(&worker_domain, &path, 8.0)
                 .await
             {
                 Ok(ws) => return Some((ws, worker_domain)),
@@ -1337,6 +1336,53 @@ async fn cfproxy_acquire_ws(
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// Evermore: подключение к личному CF Worker с автовыбором режима.
+// Пробуем TLS (с фрагментацией ClientHello) и обычный HTTP:80 (с разрывом
+// Host); удачный режим запоминаем и дальше начинаем с него.
+// ---------------------------------------------------------------------------
+static WORKER_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub async fn connect_worker_ws(
+    worker_domain: &str,
+    path: &str,
+    timeout: f64,
+) -> Result<RawWebSocket, WsError> {
+    let first_secure = match WORKER_MODE.load(Ordering::Relaxed) {
+        2 => false,
+        _ => true,
+    };
+    let order = [first_secure, !first_secure];
+    let mut last_err: Option<WsError> = None;
+    for (i, secure) in order.iter().enumerate() {
+        let t = if i == 0 { timeout } else { timeout.min(6.0) };
+        match ws_connect_full_opts(worker_domain, worker_domain, path, t, None, Some(*secure)).await {
+            Ok(ws) => {
+                let mode = if *secure { 1 } else { 2 };
+                if WORKER_MODE.swap(mode, Ordering::Relaxed) != mode {
+                    linfo!(
+                        " CF worker {}: работает через {}",
+                        worker_domain,
+                        if *secure { "TLS:443" } else { "HTTP:80" }
+                    );
+                }
+                return Ok(ws);
+            }
+            Err(e) => {
+                ldebug!(
+                    " CF worker {} via {} failed: {}",
+                    worker_domain,
+                    if *secure { "TLS" } else { "HTTP" },
+                    e.compact()
+                );
+                last_err = Some(e);
+            }
+        }
+    }
+    Err(last_err.unwrap_or(WsError::Timeout))
+}
+
 // ---------------------------------------------------------------------------
 // doFallback — порт bridge.do_fallback: cf_worker -> cf -> tcp.
 // CF не "съедает" conn при провале: тот же conn уходит в TCP fallback.
@@ -1385,7 +1431,6 @@ where
             );
             Some(ws)
         } else {
-            let secure = !DISABLE_SECURE.load(Ordering::Relaxed);
             let query = format!("dst={}&dc={}", fallback_dst, dc);
             let path = format!("/apiws?{}", query);
             let mut found = None;
@@ -1394,15 +1439,7 @@ where
                     "[{}] DC{}{} -> trying CF worker {} for {}",
                     label, dc, m_tag, worker_domain, fallback_dst
                 );
-                match ws_connect_full_opts(
-                    &worker_domain,
-                    &worker_domain,
-                    &path,
-                    10.0,
-                    None,
-                    Some(secure),
-                )
-                .await
+                match connect_worker_ws(&worker_domain, &path, 6.0).await
                 {
                     Ok(ws) => {
                         found = Some(ws);

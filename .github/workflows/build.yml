@@ -21,6 +21,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test proxy engine (host)
+        run: cargo test --release --lib dpi
+
+      - name: Build proxy engine (.so) for Android
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$BIN/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$BIN/llvm-ar"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$BIN/armv7a-linux-androideabi21-clang"
+          export CC_armv7_linux_androideabi="$BIN/armv7a-linux-androideabi21-clang"
+          export AR_armv7_linux_androideabi="$BIN/llvm-ar"
+          cargo build --release --target aarch64-linux-android
+          cargo build --release --target armv7-linux-androideabi
+          cp target/aarch64-linux-android/release/libtgwsproxy.so app/src/main/jniLibs/arm64-v8a/libtgwsproxy.so
+          cp target/armv7-linux-androideabi/release/libtgwsproxy.so app/src/main/jniLibs/armeabi-v7a/libtgwsproxy.so
+          ls -la app/src/main/jniLibs/*/
+
       - name: Prepare keystore
         run: |
           base64 -d .github/evermore-keystore.b64 > "$RUNNER_TEMP/evermore.jks"

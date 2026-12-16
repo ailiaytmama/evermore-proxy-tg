@@ -99,8 +99,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 
-private const val AndroidForkRepoUrl = "https://github.com/amurcanov/tg-ws-proxy-android"
-private const val AndroidForkIssuesUrl = "https://github.com/amurcanov/tg-ws-proxy-android/issues"
+private const val AndroidForkRepoUrl = "https://github.com/ailiaytmama/evermore-proxy-tg"
+private const val AndroidForkIssuesUrl = "https://github.com/ailiaytmama/evermore-proxy-tg/issues"
 private const val DeveloperProfileUrl = "https://github.com/amurcanov"
 private const val OriginalProjectUrl = "https://github.com/Flowseal/tg-ws-proxy"
 private const val ProxyReferenceUrl = "https://github.com/Flowseal/tg-ws-proxy/issues/389"
@@ -204,7 +204,7 @@ fun InfoTab(settingsStore: SettingsStore) {
             )
         }
 
-            InfoHeroCard(onSupportClick = { showDonateDialog = true })
+            InfoHeroCard(onSupportClick = {})
 
             ExpandableSectionCard(
             title = stringResource(R.string.actions),
@@ -322,76 +322,16 @@ fun InfoTab(settingsStore: SettingsStore) {
             )
         }
 
-        ExpandableSectionCard(
-            title = stringResource(R.string.about_project),
-            itemCount = stringResource(R.string.links_count, 4),
-            expanded = projectExpanded,
-            onToggle = { projectExpanded = !projectExpanded },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Code,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        ) {
-            ProjectLinkRow(
-                title = stringResource(R.string.android_author),
-                subtitle = stringResource(R.string.android_author_subtitle),
-                onClick = { openUrlInBrowser(context, DeveloperProfileUrl) },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            )
-
-            ProjectLinkRow(
-                title = stringResource(R.string.android_fork_repo),
-                subtitle = stringResource(R.string.android_fork_repo_subtitle),
-                onClick = { openUrlInBrowser(context, AndroidForkRepoUrl) },
-                icon = {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_github),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            )
-
-            ProjectLinkRow(
-                title = stringResource(R.string.original_tg_ws_proxy),
-                subtitle = stringResource(R.string.original_tg_ws_proxy_subtitle),
-                onClick = { openUrlInBrowser(context, OriginalProjectUrl) },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.Code,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            )
-
-            ProjectLinkRow(
-                title = stringResource(R.string.useful_material),
-                subtitle = stringResource(R.string.useful_material_subtitle),
-                onClick = { openUrlInBrowser(context, ProxyReferenceUrl) },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            )
-        }
+        Text(
+            text = "Evermore Proxy TG · открытый код (GPLv3)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { openUrlInBrowser(context, AndroidForkRepoUrl) }
+                .padding(vertical = 8.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
 
         Spacer(modifier = Modifier.height(4.dp))
 
@@ -582,25 +522,6 @@ private fun InfoHeroCard(onSupportClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HeroMetaPill(
-                        text = "Amurcanov Fork",
-                        containerColor = glassColor,
-                        borderColor = glassBorder,
-                        modifier = Modifier.weight(1f)
-                    )
-                    HeroMetaPill(
-                        text = "Flowseal Base",
-                        containerColor = colors.primary.copy(alpha = if (isDark) 0.18f else 0.10f),
-                        borderColor = colors.primary.copy(alpha = if (isDark) 0.22f else 0.14f),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Evermore Proxy TG",
@@ -619,29 +540,6 @@ private fun InfoHeroCard(onSupportClick: () -> Unit) {
                     )
                 }
 
-                Button(
-                    onClick = onSupportClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(2.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = supportAccent,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.support_development),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                }
             }
         }
     }

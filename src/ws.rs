@@ -178,12 +178,12 @@ impl From<std::io::Error> for WsError {
 // ---------------------------------------------------------------------------
 
 enum WsReader {
-    Tls(BufReader<tokio::io::ReadHalf<TlsStream<TcpStream>>>),
+    Tls(BufReader<tokio::io::ReadHalf<TlsStream<crate::dpi::FragStream>>>),
     Plain(BufReader<tokio::io::ReadHalf<TcpStream>>),
 }
 
 enum WsWriter {
-    Tls(tokio::io::WriteHalf<TlsStream<TcpStream>>),
+    Tls(tokio::io::WriteHalf<TlsStream<crate::dpi::FragStream>>),
     Plain(tokio::io::WriteHalf<TcpStream>),
 }
 
@@ -613,8 +613,8 @@ fn server_name(domain: &str) -> ServerName<'static> {
 
 // Типизированный handshake: возвращает готовый RawWebSocket без type-erasure.
 async fn handshake_tls(
-    read_half: tokio::io::ReadHalf<TlsStream<TcpStream>>,
-    mut write_half: tokio::io::WriteHalf<TlsStream<TcpStream>>,
+    read_half: tokio::io::ReadHalf<TlsStream<crate::dpi::FragStream>>,
+    mut write_half: tokio::io::WriteHalf<TlsStream<crate::dpi::FragStream>>,
     domain: &str,
     path: &str,
     timeout: Duration,
@@ -663,10 +663,19 @@ async fn handshake_plain(
     rand::thread_rng().fill_bytes(&mut ws_key_bytes);
     let ws_key = base64::engine::general_purpose::STANDARD.encode(ws_key_bytes);
     let req = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n",
+        "GET {} HTTP/1.1\r\nhOSt: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n",
         path, domain, ws_key
     );
-    match tokio::time::timeout(timeout, write_half.write_all(req.as_bytes())).await {
+    // Evermore: запрос уходит двумя TCP-сегментами с разрывом внутри Host.
+    let (part_a, part_b) = crate::dpi::split_http_request(req.as_bytes());
+    let send = async {
+        write_half.write_all(&part_a).await?;
+        write_half.flush().await?;
+        crate::dpi::gap().await;
+        write_half.write_all(&part_b).await?;
+        write_half.flush().await
+    };
+    match tokio::time::timeout(timeout, send).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(WsError::Io(e)),
         Err(_) => return Err(WsError::Timeout),
@@ -818,7 +827,7 @@ pub async fn ws_connect_once_full(
 
     let handshake_timeout = ws_handshake_timeout(timeout);
     let tls_conn =
-        match tokio::time::timeout(handshake_timeout, connector.connect(sni_server, raw_conn)).await {
+        match tokio::time::timeout(handshake_timeout, connector.connect(sni_server, crate::dpi::FragStream::new(raw_conn))).await {
             Ok(Ok(c)) => c,
             Ok(Err(e)) => {
                 if e.kind() != std::io::ErrorKind::ConnectionReset {
