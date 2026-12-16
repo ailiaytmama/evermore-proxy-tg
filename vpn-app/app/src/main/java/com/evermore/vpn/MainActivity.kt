@@ -292,11 +292,11 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                 if (server != null) {
                     Glass(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                         Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                            ToggleRow("Движок Xray", "Как в Happ. Выключи, чтобы попробовать встроенный", useXray) {
+                            ToggleRow("Запасной движок Xray", "Выключен — основной встроенный движок, он стабильнее", useXray) {
                                 if (on) VpnState.error.value = "Сначала отключись"
                                 else { useXray = it; Prefs.setUseXray(ctx, it) }
                             }
-                            ToggleRow("Объединять соединения", "Mux: меньше соединений к серверу (только Xray)", mux) {
+                            if (useXray) ToggleRow("Объединять соединения", "Mux: меньше соединений к серверу", mux) {
                                 if (on) VpnState.error.value = "Сначала отключись"
                                 else { mux = it; Prefs.setMux(ctx, it) }
                             }

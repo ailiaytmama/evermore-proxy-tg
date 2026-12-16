@@ -326,22 +326,31 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
 
     SELFTEST.store(-1, Ordering::Relaxed);
     rt.spawn(async {
-        log::info!("Проверка: открываю тестовую страницу через сервер…");
-        let r = tokio::time::timeout(Duration::from_secs(10), selftest_once()).await;
-        match r {
-            Ok(Ok(ms)) => {
-                log::info!("Проверка: сервер отвечает, {ms} мс");
-                SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed);
+        // При старте телефон разом открывает десятки соединений, и первая
+        // проверка может утонуть в этой толпе. Даём до трёх попыток.
+        let mut ok = false;
+        for attempt in 1..=3u32 {
+            if attempt > 1 {
+                tokio::time::sleep(Duration::from_secs(3)).await;
             }
-            Ok(Err(e)) => {
-                log::error!("Проверка не прошла: {e}");
-                SELFTEST.store(0, Ordering::Relaxed);
-            }
-            Err(_) => {
-                log::error!("Проверка не прошла: нет ответа за 10 секунд");
-                SELFTEST.store(0, Ordering::Relaxed);
+            log::info!("Проверка {attempt}/3: открываю тестовую страницу через сервер…");
+            match tokio::time::timeout(Duration::from_secs(8), selftest_once()).await {
+                Ok(Ok(ms)) => {
+                    log::info!("Проверка: сервер отвечает, {ms} мс");
+                    SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed);
+                    ok = true;
+                    break;
+                }
+                Ok(Err(e)) => log::warn!("Проверка {attempt}/3 не прошла: {e}"),
+                Err(_) => log::warn!("Проверка {attempt}/3: нет ответа за 8 секунд"),
             }
         }
+        if !ok {
+            log::error!("Сервер не ответил на три проверки подряд");
+            SELFTEST.store(0, Ordering::Relaxed);
+            return;
+        }
+        tokio::time::sleep(Duration::from_secs(4)).await;
         match tokio::time::timeout(Duration::from_secs(10), selftest_big_first()).await {
             Ok(Ok(ms)) => log::info!("Тест «большой пакет»: OK, {ms} мс"),
             Ok(Err(e)) => log::error!("Тест «большой пакет»: ОШИБКА — {e}"),
