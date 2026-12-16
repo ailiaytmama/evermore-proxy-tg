@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-#   EVERMORE PROXY TG  —  личный прокси для Telegram на своём сервере
+#   EVERMORE VPN  —  личный VPN (+ прокси для Telegram) на своём сервере
 # =====================================================================
 #  Что ставит (Ubuntu 22.04/24.04 или Debian 12, нужен root):
 #   1) mtg v2  — MTProto-прокси с FakeTLS. Подключается прямо в Telegram
@@ -33,7 +33,7 @@ banner() {
   printf '%s' "$G1"
   cat <<'EOF'
  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
- █  E V E R M O R E   P R O X Y  TG  █
+ █      E V E R M O R E   V P N     █
  █▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄█
 EOF
   printf '%s' "$G2"; echo "   ▶ PRESS START                 ● ●"; printf '%s\n' "$R"
@@ -148,7 +148,7 @@ reality_link() {
   mapfile -t m <"$DIR/reality.meta"   # uuid pub sid sni port
   echo
   printf '%s%s[ VPN (VLESS+Reality) — вставь в Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G2" "$R"
-  echo "vless://${m[0]}@$ip:${m[4]}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=${m[3]}&fp=chrome&pbk=${m[1]}&sid=${m[2]}&type=tcp#Evermore-Reality"
+  echo "vless://${m[0]}@$ip:${m[4]}?encryption=none&flow=xtls-rprx-vision&security=reality&sni=${m[3]}&fp=chrome&pbk=${m[1]}&sid=${m[2]}&type=tcp#Evermore%20VPN"
 }
 
 show() {
