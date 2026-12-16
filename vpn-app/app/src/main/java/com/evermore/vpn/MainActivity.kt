@@ -159,6 +159,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     var showLog by remember { mutableStateOf(false) }
     var useXray by remember { mutableStateOf(Prefs.useXray(ctx)) }
     var mux by remember { mutableStateOf(Prefs.mux(ctx)) }
+    var frag by remember { mutableStateOf(Prefs.frag(ctx)) }
     var logText by remember { mutableStateOf("") }
 
     val on = phase == VpnPhase.On
@@ -295,6 +296,10 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                             ToggleRow("Движок Xray", if (useXray) "Включён Xray" else "Включён встроенный движок", useXray) {
                                 if (on) VpnState.error.value = "Сначала отключись"
                                 else { useXray = it; Prefs.setUseXray(ctx, it) }
+                            }
+                            if (useXray) ToggleRow("Дробить пакеты", "Обход блокировки: начало соединения уходит мелкими кусочками", frag) {
+                                if (on) VpnState.error.value = "Сначала отключись"
+                                else { frag = it; Prefs.setFrag(ctx, it) }
                             }
                             if (useXray) ToggleRow("Объединять соединения", "Mux: меньше соединений к серверу", mux) {
                                 if (on) VpnState.error.value = "Сначала отключись"

@@ -69,9 +69,11 @@ object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("evermore", Context.MODE_PRIVATE)
     fun url(c: Context): String = sp(c).getString("ss_url", "") ?: ""
     fun setUrl(c: Context, v: String) = sp(c).edit().putString("ss_url", v.trim()).apply()
-    /** false — встроенный Shadowsocks (основной), true — Xray */
-    fun useXray(c: Context) = sp(c).getBoolean("xray2", false)
-    fun setUseXray(c: Context, v: Boolean) = sp(c).edit().putBoolean("xray2", v).apply()
+    /** true — Xray (основной, умеет дробить пакеты), false — встроенный Shadowsocks */
+    fun useXray(c: Context) = sp(c).getBoolean("xray3", true)
+    fun setUseXray(c: Context, v: Boolean) = sp(c).edit().putBoolean("xray3", v).apply()
+    fun frag(c: Context) = sp(c).getBoolean("frag", true)
+    fun setFrag(c: Context, v: Boolean) = sp(c).edit().putBoolean("frag", v).apply()
     fun mux(c: Context) = sp(c).getBoolean("mux", false)
     fun setMux(c: Context, v: Boolean) = sp(c).edit().putBoolean("mux", v).apply()
 }

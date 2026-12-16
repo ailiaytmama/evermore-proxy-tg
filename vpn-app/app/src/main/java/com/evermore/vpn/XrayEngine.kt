@@ -37,7 +37,7 @@ object XrayEngine {
         Ss(host, port, m, p)
     } catch (_: Exception) { null }
 
-    private fun config(ss: Ss, mux: Boolean): String {
+    private fun config(ss: Ss, mux: Boolean, frag: Boolean): String {
         val outbound = JSONObject()
             .put("tag", "proxy")
             .put("protocol", "shadowsocks")
@@ -45,6 +45,15 @@ object XrayEngine {
                 JSONObject().put("address", ss.host).put("port", ss.port)
                     .put("method", ss.method).put("password", ss.password)
             )))
+            .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true).apply {
+                // Провайдер выбрасывает первый пакет Shadowsocks целиком (сервер видит
+                // «failed to read complete handshake header»). Режем начало соединения
+                // на мелкие кусочки с паузами — так DPI его не узнаёт.
+                if (frag) put("dialerProxy", "frag")
+            }))
+        val fragOut = JSONObject().put("tag", "frag").put("protocol", "freedom")
+            .put("settings", JSONObject().put("fragment", JSONObject()
+                .put("packets", "1-3").put("length", "10-40").put("interval", "3-8")))
             .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true)))
         if (mux) outbound.put("mux", JSONObject().put("enabled", true).put("concurrency", 8).put("xudpConcurrency", 8))
         return JSONObject()
@@ -55,18 +64,18 @@ object XrayEngine {
                     .put("settings", JSONObject().put("udp", true).put("auth", "noauth"))
                     .put("sniffing", JSONObject().put("enabled", false))
             ))
-            .put("outbounds", JSONArray().put(outbound).put(JSONObject().put("tag", "direct").put("protocol", "freedom")))
+            .put("outbounds", JSONArray().put(outbound).put(fragOut).put(JSONObject().put("tag", "direct").put("protocol", "freedom")))
             .toString(2)
     }
 
     /** Запустить Xray и дождаться, пока откроется SOCKS. Возвращает текст ошибки или null. */
-    fun start(ctx: Context, url: String, mux: Boolean): String? {
+    fun start(ctx: Context, url: String, mux: Boolean, frag: Boolean): String? {
         stop()
         val ss = parse(url) ?: return "Не удалось разобрать ссылку ss://"
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         if (!bin.exists()) return "В приложении нет движка Xray"
-        val cfg = File(ctx.filesDir, "xray.json").apply { writeText(config(ss, mux)) }
-        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + if (mux) " · mux" else "")
+        val cfg = File(ctx.filesDir, "xray.json").apply { writeText(config(ss, mux, frag)) }
+        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + (if (mux) " · mux" else "") + (if (frag) " · дробление" else ""))
         val p = try {
             ProcessBuilder(bin.absolutePath, "run", "-c", cfg.absolutePath)
                 .directory(ctx.filesDir)

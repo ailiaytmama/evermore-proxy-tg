@@ -71,7 +71,7 @@ class EvermoreVpnService : VpnService() {
                 val pfd = builder.establish() ?: run { fail("Нет разрешения на VPN"); return@launch }
                 val xray = Prefs.useXray(this@EvermoreVpnService)
                 if (xray) {
-                    val err = XrayEngine.start(this@EvermoreVpnService, url, Prefs.mux(this@EvermoreVpnService))
+                    val err = XrayEngine.start(this@EvermoreVpnService, url, Prefs.mux(this@EvermoreVpnService), Prefs.frag(this@EvermoreVpnService))
                     if (err != null) { pfd.close(); fail(err); return@launch }
                 }
                 val fd = pfd.detachFd()
