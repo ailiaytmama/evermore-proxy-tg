@@ -35,7 +35,12 @@ object ProxyController {
         val cfWorkerDomains = settingsStore.cfWorkerDomains.first().trim()
 
         val parsedIps = buildList {
-            if (!isDcAuto) {
+            if (isDcAuto) {
+                // Evermore: как советует upstream для CF Worker — DC4 (медиа у
+                // аккаунтов без Premium) идёт напрямую через WS на 149.154.167.220,
+                // остальные DC — через воркер/CF.
+                add("4:149.154.167.220")
+            } else {
                 appendDc(1, settingsStore.dc1.first())
                 appendDc(2, settingsStore.dc2.first())
                 appendDc(3, settingsStore.dc3.first())
