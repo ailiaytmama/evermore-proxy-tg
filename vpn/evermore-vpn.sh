@@ -133,7 +133,7 @@ reality_up() {
   "outbounds": [{"protocol": "freedom"}, {"protocol": "blackhole", "tag": "block"}]
 }
 EOF
-  chmod 600 "$DIR/xray.json"
+  chmod 644 "$DIR/xray.json"  # контейнер Xray работает не от root
   printf '%s\n%s\n%s\n%s\n%s\n' "$uuid" "$pub" "$sid" "$sni" "$port" >"$DIR/reality.meta"
   docker rm -f evermore-xray >/dev/null 2>&1 || true
   docker run -d --name evermore-xray --restart always \
