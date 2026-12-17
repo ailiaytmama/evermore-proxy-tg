@@ -130,7 +130,7 @@ fun LogsTab(settingsStore: SettingsStore) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(terminalBg)
         ) {
             LazyColumn(
@@ -160,7 +160,7 @@ private fun LogFilterChip(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier.height(52.dp),
         contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
@@ -195,7 +195,7 @@ private fun LogLine(entry: LogEntry) {
         // Count badge
         Surface(
             color = AppColors.terminalCounter.copy(alpha = 0.2f),
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
         ) {
             Box(

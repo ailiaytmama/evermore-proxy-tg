@@ -220,7 +220,7 @@ fun SettingsTab(settingsStore: SettingsStore) {
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
                     color = androidx.compose.ui.graphics.Color.Transparent
                 ) {
@@ -273,7 +273,7 @@ fun SettingsTab(settingsStore: SettingsStore) {
                     onClick = { showIpSetupDialog = true },
                     enabled = !cfEnabled && !isRunning,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
@@ -355,7 +355,7 @@ fun SettingsTab(settingsStore: SettingsStore) {
                     readOnly = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     trailingIcon = {
                         IconButton(
@@ -455,7 +455,7 @@ fun SettingsTab(settingsStore: SettingsStore) {
                     singleLine = true,
                     placeholder = { Text("xxxx.username.workers.dev", style = MaterialTheme.typography.bodySmall) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     textStyle = MaterialTheme.typography.bodyMedium,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -513,7 +513,7 @@ private fun PoolChip(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier.height(48.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
@@ -556,7 +556,7 @@ private fun IpSetupDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp,
             modifier = Modifier
@@ -591,7 +591,7 @@ private fun IpSetupDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(2.dp),
+                            shape = RoundedCornerShape(20.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                                 unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
@@ -650,7 +650,7 @@ private fun IpSetupDialog(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(2.dp)
+                    shape = RoundedCornerShape(20.dp)
                 ) {
                     Text(stringResource(com.amurcanov.tgwsproxy.R.string.done), fontWeight = FontWeight.SemiBold)
                 }

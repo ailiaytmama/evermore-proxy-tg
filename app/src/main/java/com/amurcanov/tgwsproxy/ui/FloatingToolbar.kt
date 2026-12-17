@@ -153,7 +153,7 @@ fun FloatingToolbar(
                 modifier = Modifier.onGloballyPositioned { coordinates ->
                     panelHeightPx = coordinates.size.height.toFloat()
                 },
-                shape = RoundedCornerShape(2.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 8.dp,
                 tonalElevation = 4.dp,
@@ -279,7 +279,7 @@ private fun ThemeOption(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surface,
     ) {
@@ -323,7 +323,7 @@ fun PaletteCircle(
             .background(Color(colorHex))
             .clickable { onClick(paletteId) }
             .then(
-                if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
                 else Modifier
             )
     )

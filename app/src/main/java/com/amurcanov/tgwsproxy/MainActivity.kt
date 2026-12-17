@@ -349,7 +349,7 @@ fun MainContent(settingsStore: SettingsStore) {
                         action = UPDATE_DIALOG_ACTION_UPDATE,
                         actedAt = System.currentTimeMillis()
                     )
-                    openUrlInBrowser(context, release.releaseUrl)
+                    com.amurcanov.tgwsproxy.InAppUpdater.start(context, release)
                 }
             }
         )
@@ -417,7 +417,7 @@ private fun ProxyNavigationBar(
         val indicatorOffset = trackPadding + itemWidth * dragVisualIndex
 
         Surface(
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(20.dp),
             color = shellColor,
             border = BorderStroke(1.dp, shellBorder),
             tonalElevation = 0.dp,
@@ -430,7 +430,7 @@ private fun ProxyNavigationBar(
                     .height(72.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = indicatorColor,
                     modifier = Modifier
                         .offset(x = indicatorOffset)
@@ -452,7 +452,7 @@ private fun ProxyNavigationBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(RoundedCornerShape(20.dp))
                                 .clickable { onTabSelected(index) },
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally

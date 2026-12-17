@@ -47,7 +47,9 @@ fun updateIntervalLabel(hours: Int): String = when (hours) {
 data class AppReleaseInfo(
     val versionTag: String,
     val releaseUrl: String,
-    val source: RemoteVersionSource
+    val source: RemoteVersionSource,
+    /** Прямая ссылка на APK — для обновления внутри приложения. */
+    val apkUrl: String? = null
 )
 
 enum class RemoteVersionSource {
@@ -58,18 +60,33 @@ enum class RemoteVersionSource {
 const val UPDATE_DIALOG_ACTION_POSTPONED = "postponed"
 const val UPDATE_DIALOG_ACTION_UPDATE = "update"
 
-suspend fun fetchLatestReleaseInfo(localVersion: String? = null): AppReleaseInfo? = withContext(Dispatchers.IO) {
-    val latestRelease = fetchReleaseFromLatestWebRedirect()
-        ?: fetchReleaseFromLatestEndpoint()
-        ?: fetchLatestStableReleaseFromList()
-    val latestTag = fetchLatestTagFromList()
+/**
+ * Evermore: ищем только релизы самого прокси (теги v1.0.N). В этом же репозитории
+ * лежат релизы VPN (vpn-v1.N) — их пропускаем.
+ */
+private val PROXY_TAG_REGEX = Regex("^v\\d+(\\.\\d+)+$")
 
-    when {
-        latestRelease == null -> latestTag
-        latestTag == null -> latestRelease
-        isNewerVersion(latestRelease.versionTag, latestTag.versionTag) -> latestTag
-        else -> latestRelease
+suspend fun fetchLatestReleaseInfo(localVersion: String? = null): AppReleaseInfo? = withContext(Dispatchers.IO) {
+    val response = fetchGitHubApi(GITHUB_RELEASES_URL) ?: return@withContext null
+    val releases = try { JSONArray(response) } catch (e: Exception) { return@withContext null }
+    val abi64 = android.os.Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
+    var best: AppReleaseInfo? = null
+    for (i in 0 until releases.length()) {
+        val json = releases.optJSONObject(i) ?: continue
+        if (json.optBoolean("draft") || json.optBoolean("prerelease")) continue
+        val tag = json.optString("tag_name").trim()
+        if (!PROXY_TAG_REGEX.matches(tag)) continue
+        val assets = json.optJSONArray("assets") ?: JSONArray()
+        val apks = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+            .filter { it.optString("name").endsWith(".apk") }
+        val apk = apks.firstOrNull { abi64 && it.optString("name").contains("arm64") }
+            ?: apks.firstOrNull { it.optString("name").contains("universal") }
+            ?: apks.firstOrNull()
+        val rel = AppReleaseInfo(tag, json.optString("html_url"), RemoteVersionSource.Release,
+            apk?.optString("browser_download_url"))
+        if (best == null || isNewerVersion(best.versionTag, rel.versionTag)) best = rel
     }
+    best
 }
 
 fun isNewerVersion(local: String, remote: String): Boolean {

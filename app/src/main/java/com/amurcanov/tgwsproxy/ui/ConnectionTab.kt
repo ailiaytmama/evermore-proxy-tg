@@ -191,7 +191,7 @@ fun ConnectionTab(settingsStore: SettingsStore) {
                     Box(
                         modifier = Modifier
                             .size(180.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .clickable(
                                 interactionSource = logoInteractionSource,
                                 indication = null,
@@ -253,7 +253,7 @@ fun ConnectionTab(settingsStore: SettingsStore) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
-                            shape = RoundedCornerShape(2.dp),
+                            shape = RoundedCornerShape(20.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -297,7 +297,7 @@ fun ConnectionTab(settingsStore: SettingsStore) {
                                 cb.setPrimaryClip(android.content.ClipData.newPlainText("Proxy", proxyUrl))
                                 Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
                             },
-                            shape = RoundedCornerShape(2.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
                             modifier = Modifier
@@ -340,7 +340,7 @@ private fun ProxyStatusPanel(
     version: String
 ) {
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
         modifier = Modifier.fillMaxWidth()
@@ -425,7 +425,7 @@ private fun ModeChip(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,

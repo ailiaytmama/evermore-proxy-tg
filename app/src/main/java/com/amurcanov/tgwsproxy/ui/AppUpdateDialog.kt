@@ -55,7 +55,7 @@ fun AppUpdateDialog(
         )
     ) {
         Surface(
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp,
             modifier = Modifier.fillMaxWidth(0.92f)
@@ -108,7 +108,7 @@ fun AppUpdateDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp),
-                        shape = RoundedCornerShape(2.dp)
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Text(
                             text = stringResource(com.amurcanov.tgwsproxy.R.string.later),
@@ -121,7 +121,7 @@ fun AppUpdateDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp),
-                        shape = RoundedCornerShape(2.dp)
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Text(
                             text = actionLabel,

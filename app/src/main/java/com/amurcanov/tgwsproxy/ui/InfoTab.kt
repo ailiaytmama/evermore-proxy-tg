@@ -370,7 +370,7 @@ fun InfoTab(settingsStore: SettingsStore) {
                         action = UPDATE_DIALOG_ACTION_UPDATE,
                         actedAt = System.currentTimeMillis()
                     )
-                    openUrlInBrowser(context, release.releaseUrl)
+                    com.amurcanov.tgwsproxy.InAppUpdater.start(context, release)
                 }
             }
         )
@@ -382,7 +382,7 @@ fun InfoTab(settingsStore: SettingsStore) {
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
-                shape = RoundedCornerShape(2.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 8.dp,
                 modifier = Modifier
@@ -454,7 +454,7 @@ fun InfoTab(settingsStore: SettingsStore) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
-                        shape = RoundedCornerShape(2.dp)
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Text(stringResource(R.string.understood), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
@@ -489,7 +489,7 @@ private fun InfoHeroCard(onSupportClick: () -> Unit) {
     val supportAccent = if (isDark) DonateActionButtonColor.copy(alpha = 0.92f) else DonateActionButtonColor
 
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = Color.Transparent,
         shadowElevation = 10.dp,
         tonalElevation = 0.dp
@@ -497,7 +497,7 @@ private fun InfoHeroCard(onSupportClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(heroBrush)
                 .padding(22.dp)
         ) {
@@ -555,7 +555,7 @@ private fun HeroMetaPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -603,14 +603,14 @@ private fun ExpandableSectionCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .clickable(onClick = onToggle)
                 .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(2.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(
@@ -661,7 +661,7 @@ private fun ExpandableSectionCard(
 @Composable
 private fun MetaChip(text: String) {
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
     ) {
         Text(
@@ -683,10 +683,10 @@ private fun InfoActionTile(
     icon: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.70f),
         modifier = modifier
-            .clip(RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
         Column(
@@ -697,7 +697,7 @@ private fun InfoActionTile(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(2.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(
@@ -734,11 +734,11 @@ private fun WideActionTile(
     icon: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.70f),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -749,7 +749,7 @@ private fun WideActionTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(2.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(
@@ -796,11 +796,11 @@ private fun ProjectLinkRow(
     icon: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.64f),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(2.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -811,7 +811,7 @@ private fun ProjectLinkRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(2.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Box(
@@ -855,7 +855,7 @@ private fun SupportAccentCard(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
 
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(20.dp),
         color = colors.secondaryContainer.copy(alpha = 0.94f),
         shadowElevation = 10.dp,
         tonalElevation = 2.dp
@@ -879,7 +879,7 @@ private fun SupportAccentCard(onClick: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = colors.surface.copy(alpha = 0.88f)
                 ) {
                     Row(
@@ -922,7 +922,7 @@ private fun SupportAccentCard(onClick: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
-                    shape = RoundedCornerShape(2.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = DonateActionButtonColor,
                         contentColor = Color.White
@@ -1045,7 +1045,7 @@ private fun DonateDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 10.dp,
             shadowElevation = 14.dp,
@@ -1138,7 +1138,7 @@ private fun DonateSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(62.dp),
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(20.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = buttonColor,
                 contentColor = Color.White

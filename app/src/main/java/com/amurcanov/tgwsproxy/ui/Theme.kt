@@ -26,13 +26,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.amurcanov.tgwsproxy.R
 
-// ═══ Пиксельный шрифт Tiny5 (OFL) ═══
-val AppFontFamily = FontFamily(
-    Font(R.font.tiny5, FontWeight.Normal),
-    Font(R.font.tiny5, FontWeight.Medium),
-    Font(R.font.tiny5_bold, FontWeight.SemiBold),
-    Font(R.font.tiny5_bold, FontWeight.Bold),
-)
+// ═══ Обычный системный шрифт (как в Evermore VPN) ═══
+val AppFontFamily = FontFamily.Default
 
 // ═══ Типография ═══
 val TgWsProxyTypography = Typography(
@@ -42,15 +37,15 @@ val TgWsProxyTypography = Typography(
     headlineLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 40.sp),
     headlineMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp),
     headlineSmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 32.sp),
-    titleLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = 0.15.sp),
-    titleSmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    bodyLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = 0.5.sp),
-    bodyMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 0.25.sp),
-    bodySmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
-    labelLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    labelMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
-    labelSmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
+    titleLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.15.sp),
+    titleSmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    bodyLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.5.sp),
+    bodyMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.25.sp),
+    bodySmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp),
+    labelLarge = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    labelMedium = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
+    labelSmall = TextStyle(fontFamily = AppFontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.5.sp),
 )
 
 // ═══ Светлая палитра — «Раф на кокосовом молоке» ═══
@@ -204,82 +199,80 @@ private fun getAppColorScheme(palette: String, isDark: Boolean): androidx.compos
 }
 
 
-// ═══ EVERMORE: палитра Game Boy (DMG) ═══
-object GameBoy {
-    val darkest = Color(0xFF0F380F)
-    val dark = Color(0xFF306230)
-    val light = Color(0xFF8BAC0F)
-    val lightest = Color(0xFF9BBC0F)
-    val night = Color(0xFF081C08)
-    val nightCard = Color(0xFF123D12)
+// ═══ EVERMORE: светлое «жидкое стекло», сине-фиолетовый акцент (как в Evermore VPN) ═══
+object Evermore {
+    val blue = Color(0xFF4C7BF4)
+    val violet = Color(0xFF7A5AF0)
+    val blueNight = Color(0xFF7C9DFF)
+    val violetNight = Color(0xFF9A7BFF)
 }
 
 private val GameBoyLightScheme = lightColorScheme(
-    primary = GameBoy.darkest, onPrimary = GameBoy.lightest,
-    primaryContainer = GameBoy.dark, onPrimaryContainer = GameBoy.lightest,
-    secondary = GameBoy.dark, onSecondary = GameBoy.lightest,
-    secondaryContainer = GameBoy.light, onSecondaryContainer = GameBoy.darkest,
-    tertiary = GameBoy.dark, onTertiary = GameBoy.lightest,
-    tertiaryContainer = GameBoy.light, onTertiaryContainer = GameBoy.darkest,
-    background = GameBoy.lightest, onBackground = GameBoy.darkest,
-    surface = GameBoy.lightest, onSurface = GameBoy.darkest,
-    surfaceVariant = GameBoy.light, onSurfaceVariant = GameBoy.dark,
-    surfaceContainer = GameBoy.light, surfaceContainerHigh = GameBoy.light,
-    surfaceContainerHighest = GameBoy.light, surfaceContainerLow = GameBoy.lightest,
-    surfaceContainerLowest = GameBoy.lightest,
-    outline = GameBoy.dark, outlineVariant = GameBoy.dark,
-    error = Color(0xFF7A1F1F), onError = GameBoy.lightest,
-    errorContainer = Color(0xFFC9A227), onErrorContainer = GameBoy.darkest,
-    inverseSurface = GameBoy.darkest, inverseOnSurface = GameBoy.lightest,
-    inversePrimary = GameBoy.lightest, surfaceTint = Color.Transparent,
+    primary = Evermore.blue, onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCE5FF), onPrimaryContainer = Color(0xFF14286B),
+    secondary = Evermore.violet, onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8E0FF), onSecondaryContainer = Color(0xFF2A1A6B),
+    tertiary = Color(0xFF5AA8E8), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD9EEFF), onTertiaryContainer = Color(0xFF0B3556),
+    background = Color(0xFFF3F6FE), onBackground = Color(0xFF1A2030),
+    surface = Color(0xFFFBFCFF), onSurface = Color(0xFF1A2030),
+    surfaceVariant = Color(0xFFEAEEF8), onSurfaceVariant = Color(0xFF6B7489),
+    surfaceContainer = Color(0xFFF0F3FC), surfaceContainerHigh = Color(0xFFEBEFF9),
+    surfaceContainerHighest = Color(0xFFE5EAF6), surfaceContainerLow = Color(0xFFF6F8FE),
+    surfaceContainerLowest = Color.White,
+    outline = Color(0xFFC3CBDE), outlineVariant = Color(0xFFDDE3F0),
+    error = Color(0xFFE0485F), onError = Color.White,
+    errorContainer = Color(0xFFFFDDE2), onErrorContainer = Color(0xFF5C0A17),
+    inverseSurface = Color(0xFF1A2030), inverseOnSurface = Color(0xFFF3F6FE),
+    inversePrimary = Evermore.blueNight, surfaceTint = Color.Transparent,
 )
 
 private val GameBoyDarkScheme = darkColorScheme(
-    primary = GameBoy.lightest, onPrimary = GameBoy.darkest,
-    primaryContainer = GameBoy.dark, onPrimaryContainer = GameBoy.lightest,
-    secondary = GameBoy.light, onSecondary = GameBoy.darkest,
-    secondaryContainer = GameBoy.dark, onSecondaryContainer = GameBoy.lightest,
-    tertiary = GameBoy.light, onTertiary = GameBoy.darkest,
-    tertiaryContainer = GameBoy.dark, onTertiaryContainer = GameBoy.lightest,
-    background = GameBoy.night, onBackground = GameBoy.lightest,
-    surface = GameBoy.darkest, onSurface = GameBoy.lightest,
-    surfaceVariant = GameBoy.nightCard, onSurfaceVariant = GameBoy.light,
-    surfaceContainer = GameBoy.nightCard, surfaceContainerHigh = GameBoy.nightCard,
-    surfaceContainerHighest = GameBoy.dark, surfaceContainerLow = GameBoy.darkest,
-    surfaceContainerLowest = GameBoy.night,
-    outline = GameBoy.light, outlineVariant = GameBoy.dark,
-    error = Color(0xFFE0C040), onError = GameBoy.darkest,
-    errorContainer = Color(0xFF5A4A10), onErrorContainer = GameBoy.lightest,
-    inverseSurface = GameBoy.lightest, inverseOnSurface = GameBoy.darkest,
-    inversePrimary = GameBoy.darkest, surfaceTint = Color.Transparent,
+    primary = Evermore.blueNight, onPrimary = Color(0xFF0B1640),
+    primaryContainer = Color(0xFF26386E), onPrimaryContainer = Color(0xFFDCE5FF),
+    secondary = Evermore.violetNight, onSecondary = Color(0xFF1C1150),
+    secondaryContainer = Color(0xFF3A2D74), onSecondaryContainer = Color(0xFFE8E0FF),
+    tertiary = Color(0xFF7CC0F5), onTertiary = Color(0xFF0B2A44),
+    tertiaryContainer = Color(0xFF1C3D5C), onTertiaryContainer = Color(0xFFD9EEFF),
+    background = Color(0xFF0D1019), onBackground = Color(0xFFE9EDF5),
+    surface = Color(0xFF151A27), onSurface = Color(0xFFE9EDF5),
+    surfaceVariant = Color(0xFF222A3C), onSurfaceVariant = Color(0xFF98A2B8),
+    surfaceContainer = Color(0xFF1A2030), surfaceContainerHigh = Color(0xFF1F2638),
+    surfaceContainerHighest = Color(0xFF262E42), surfaceContainerLow = Color(0xFF151A27),
+    surfaceContainerLowest = Color(0xFF0D1019),
+    outline = Color(0xFF3E4860), outlineVariant = Color(0xFF2B3347),
+    error = Color(0xFFFF6B80), onError = Color(0xFF4A0612),
+    errorContainer = Color(0xFF6B1A28), onErrorContainer = Color(0xFFFFDDE2),
+    inverseSurface = Color(0xFFE9EDF5), inverseOnSurface = Color(0xFF151A27),
+    inversePrimary = Evermore.blue, surfaceTint = Color.Transparent,
 )
 
 val PixelShapes = androidx.compose.material3.Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(2.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(2.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(2.dp),
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
 )
 
 // ═══ Расширенные цвета для кастомных элементов ═══
 object AppColors {
-    val connected = Color(0xFF306230)
-    val connectedContainer = Color(0xFF306230).copy(alpha = 0.12f)
-    val onConnected = Color(0xFF0F380F)
+    val connected = Color(0xFF1F9D68)
+    val connectedContainer = Color(0xFF1F9D68).copy(alpha = 0.12f)
+    val onConnected = Color(0xFF0C5A3A)
 
-    val connectedDark = Color(0xFF9BBC0F)
-    val connectedContainerDark = Color(0xFF9BBC0F).copy(alpha = 0.15f)
-    val onConnectedDark = Color(0xFF9BBC0F)
+    val connectedDark = Color(0xFF3DD68C)
+    val connectedContainerDark = Color(0xFF3DD68C).copy(alpha = 0.15f)
+    val onConnectedDark = Color(0xFF3DD68C)
 
     val warning = Color(0xFFFFA726)
     val warningDark = Color(0xFFFFCC80)
 
-    val terminalBg = Color(0xFF0F380F)
-    val terminalBgDark = Color(0xFF081C08)
-    val terminalText = Color(0xFF9BBC0F)
-    val terminalGreen = Color(0xFF306230)
-    val terminalBlue = Color(0xFF8BAC0F)
+    val terminalBg = Color(0xFF151B2E)
+    val terminalBgDark = Color(0xFF0A0D16)
+    val terminalText = Color(0xFFC9D6F2)
+    val terminalGreen = Color(0xFF3DD68C)
+    val terminalBlue = Color(0xFF7C9DFF)
     val terminalRed = Color(0xFFEF5350)
     val terminalOrange = Color(0xFFFF7043)
     val terminalYellow = Color(0xFFFFC107)

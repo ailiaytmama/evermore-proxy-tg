@@ -22,9 +22,9 @@ private fun appSectionCardColor(): Color {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.22f
     return if (isDark) {
-        lerp(colors.surface, colors.primaryContainer, 0.20f)
+        colors.surfaceContainerHigh.copy(alpha = 0.86f)
     } else {
-        lerp(colors.surface, colors.surfaceVariant, 0.28f)
+        Color.White.copy(alpha = 0.78f)
     }
 }
 
@@ -33,9 +33,9 @@ private fun appSectionCardBorderColor(): Color {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.22f
     return if (isDark) {
-        colors.outlineVariant.copy(alpha = 0.52f)
+        Color.White.copy(alpha = 0.10f)
     } else {
-        colors.outlineVariant.copy(alpha = 0.24f)
+        Color.White
     }
 }
 
@@ -47,10 +47,10 @@ fun AppSectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(26.dp),
         color = appSectionCardColor(),
-        border = BorderStroke(3.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, appSectionCardBorderColor()),
+        shadowElevation = 6.dp,
         tonalElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
