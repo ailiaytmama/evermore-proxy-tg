@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             VpnPhase.On, VpnPhase.Connecting -> EvermoreVpnService.disconnect(this)
             else -> {
                 if (Prefs.url(this).isBlank()) {
-                    VpnState.error.value = "Сначала вставь ссылку ss:// на сервер"
+                    VpnState.error.value = "Сначала вставь ссылку на сервер"
                     return
                 }
                 val intent = VpnService.prepare(this)
@@ -275,7 +275,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                             Text("Добавь свой сервер", color = Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Скопируй ссылку ss://… с сервера (команда evermore-vpn show) и нажми кнопку ниже. Ссылка хранится только на этом телефоне.",
+                                "Скопируй ссылку с сервера (команда evermore-vpn show) и нажми кнопку ниже. Ссылка хранится только на этом телефоне.",
                                 color = Palette.textDim, fontSize = 14.sp, lineHeight = 19.sp
                             )
                             Spacer(Modifier.height(16.dp))
@@ -383,9 +383,9 @@ fun EvermoreScreen(onToggle: () -> Unit) {
 private fun pasteUrl(ctx: Context): String? {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
     val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
-    val link = Regex("ss://\\S+").find(text)?.value
+    val link = Regex("(ss|vless)://\\S+").find(text)?.value
     if (link == null || parseServer(link) == null) {
-        VpnState.error.value = "В буфере нет ссылки ss://"
+        VpnState.error.value = "В буфере нет ссылки на сервер"
         return null
     }
     Prefs.setUrl(ctx, link)

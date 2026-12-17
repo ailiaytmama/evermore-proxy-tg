@@ -328,17 +328,17 @@ plain_links() {
 
 # ---------------- Только Shadowsocks-2022 (то, что прошло у провайдера) ----------------
 ss_write_config() {
-  SSKEY="$(cat "$DIR/ss.key")" WSPATH="$(cat "$DIR/ws.path" 2>/dev/null)" python3 - "$DIR/xray.json" <<'PY'
+  SSKEY="$(cat "$DIR/ss.key")" WSPATH="$(cat "$DIR/ws.path" 2>/dev/null)" VUUID="$(cat "$DIR/vless.uuid" 2>/dev/null)" python3 - "$DIR/xray.json" <<'PY'
 import json, os, sys
 key = os.environ["SSKEY"]; path = os.environ.get("WSPATH", "")
 inb = [{
     "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
     "settings": {"method": "2022-blake3-aes-128-gcm", "password": key, "network": "tcp,udp"}}]
-if path:
-    # Тот же Shadowsocks, но внутри обычного веб-соединения (HTTP → WebSocket).
+if path and os.environ.get("VUUID"):
+    # VLESS внутри обычного веб-соединения (HTTP → WebSocket), с поддержкой mux.
     inb.append({
-        "listen": "0.0.0.0", "port": 8080, "protocol": "shadowsocks",
-        "settings": {"method": "2022-blake3-aes-128-gcm", "password": key, "network": "tcp"},
+        "listen": "0.0.0.0", "port": 8080, "protocol": "vless",
+        "settings": {"clients": [{"id": os.environ["VUUID"]}], "decryption": "none"},
         "streamSettings": {"network": "ws", "wsSettings": {"path": path}}})
 c = {
   "log": {"loglevel": "warning"},
@@ -362,6 +362,7 @@ cmd_ws() {
   [ -f "$DIR/ss.key" ] || die "Сначала: evermore-vpn plain"
   banner
   say "Включаю маскировку под обычный сайт (WebSocket на порту 80)…"
+  [ -f "$DIR/vless.uuid" ] || cat /proc/sys/kernel/random/uuid >"$DIR/vless.uuid"
   [ -f "$DIR/ws.path" ] || echo "/$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')" >"$DIR/ws.path"
   echo slim >"$DIR/slim.enabled"
   ss_write_config
@@ -391,7 +392,7 @@ slim_show() {
   if [ -f "$DIR/ws.path" ]; then
     local p; p=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(open(sys.argv[1]).read().strip(),safe=""))' "$DIR/ws.path")
     printf '%s%s[ Evermore VPN — для приложения Evermore VPN (маскировка под сайт) ]%s\n' "$B" "$G1" "$R"
-    echo "ss://2022-blake3-aes-128-gcm:$key@$ip:80?type=ws&path=$p#Evermore%20VPN"
+    echo "vless://$(cat "$DIR/vless.uuid")@$ip:80?encryption=none&security=none&type=ws&path=$p#Evermore%20VPN"
     echo
     printf '%s%s[ Запасная — для Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G2" "$R"
   else
@@ -445,7 +446,9 @@ cmd_install() {
 cmd_rotate() {
   need_root
   if [ -f "$DIR/slim.enabled" ]; then
-    head -c 16 /dev/urandom | base64 >"$DIR/ss.key"; ss_write_config
+    head -c 16 /dev/urandom | base64 >"$DIR/ss.key"
+    [ -f "$DIR/vless.uuid" ] && cat /proc/sys/kernel/random/uuid >"$DIR/vless.uuid"
+    ss_write_config
     say "Ключ заменён — старая ссылка больше не работает."; show; return
   fi
   [ -f "$DIR/mtg.domain" ] || die "Сначала install"
