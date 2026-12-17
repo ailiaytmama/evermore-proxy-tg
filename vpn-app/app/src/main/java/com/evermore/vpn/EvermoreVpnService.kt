@@ -32,6 +32,12 @@ class EvermoreVpnService : VpnService() {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
         }
 
+        /** Переподключиться, чтобы применить новый список обхода. */
+        fun restart(c: Context) {
+            disconnect(c)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ connect(c) }, 1200)
+        }
+
         fun disconnect(c: Context) {
             c.startService(Intent(c, EvermoreVpnService::class.java).setAction(ACTION_DISCONNECT))
         }
@@ -67,6 +73,12 @@ class EvermoreVpnService : VpnService() {
                     .addRoute("::", 0)
                     .addDnsServer("8.8.8.8")
                     .addDisallowedApplication(packageName)
+                // Обход VPN: выбранные приложения идут напрямую.
+                var skipped = 0
+                for (pkg in Prefs.bypass(this@EvermoreVpnService)) {
+                    try { builder.addDisallowedApplication(pkg); skipped++ } catch (_: Exception) {}
+                }
+                if (skipped > 0) Core.log("Обход VPN: $skipped прил. напрямую")
                 if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
                 val pfd = builder.establish() ?: run { fail("Нет разрешения на VPN"); return@launch }
                 xray = Prefs.useXray(this@EvermoreVpnService) || XrayEngine.isWs(url)

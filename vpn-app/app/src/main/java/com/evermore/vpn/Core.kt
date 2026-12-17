@@ -68,6 +68,9 @@ object VpnState {
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("evermore", Context.MODE_PRIVATE)
     fun url(c: Context): String = sp(c).getString("ss_url", "") ?: ""
+    /** Приложения, которые ходят в интернет напрямую, мимо VPN. */
+    fun bypass(c: Context): Set<String> = sp(c).getStringSet("bypass", emptySet())?.toSet() ?: emptySet()
+    fun setBypass(c: Context, v: Set<String>) = sp(c).edit().putStringSet("bypass", v.toSet()).apply()
     fun setUrl(c: Context, v: String) = sp(c).edit().putString("ss_url", v.trim()).apply()
     /** true — Xray (основной, умеет дробить пакеты), false — встроенный Shadowsocks */
     fun useXray(c: Context) = sp(c).getBoolean("xray3", true)

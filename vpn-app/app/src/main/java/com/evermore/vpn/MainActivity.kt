@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +71,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -170,6 +174,8 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     var pinging by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showLog by remember { mutableStateOf(false) }
+    var showBypass by remember { mutableStateOf(false) }
+    var bypassCount by remember { mutableIntStateOf(Prefs.bypass(ctx).size) }
     var advanced by remember { mutableStateOf(Prefs.advanced(ctx)) }
     var useXray by remember { mutableStateOf(Prefs.useXray(ctx)) }
     var mux by remember { mutableStateOf(Prefs.mux(ctx)) }
@@ -193,6 +199,18 @@ fun EvermoreScreen(onToggle: () -> Unit) {
         }
     }
     LaunchedEffect(server) { doPing() }
+
+    if (showBypass) {
+        BypassScreen { changed ->
+            showBypass = false
+            bypassCount = Prefs.bypass(ctx).size
+            if (changed && VpnState.phase.value == VpnPhase.On) {
+                VpnState.error.value = "Применяю обход VPN — переподключаюсь"
+                EvermoreVpnService.restart(ctx)
+            }
+        }
+        return
+    }
 
     LiquidBackground(energy) {
         Column(
@@ -312,6 +330,30 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                                 }
                                 GlassButton("Журнал", Icons.Rounded.Terminal, Modifier.weight(1f)) { showLog = !showLog }
                             }
+                        }
+                    }
+                }
+
+                if (server != null) {
+                    Glass(
+                        Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(28.dp))
+                            .clickable { showBypass = true }
+                    ) {
+                        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(44.dp).background(Brush.linearGradient(listOf(Palette.fur, Palette.furDark)), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Rounded.AltRoute, null, tint = Color.White) }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Обход VPN", color = Palette.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (bypassCount == 0) "Выбери приложения, которые пойдут напрямую"
+                                    else "Напрямую: $bypassCount ${plural(bypassCount)}",
+                                    color = Palette.textDim, fontSize = 13.sp
+                                )
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Palette.textDim)
                         }
                     }
                 }
