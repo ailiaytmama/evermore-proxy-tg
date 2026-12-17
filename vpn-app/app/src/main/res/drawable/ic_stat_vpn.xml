@@ -1,8 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:pivotX="54" android:pivotY="54" android:scaleX="1.0" android:scaleY="1.0" android:translateY="0">
-    <path android:pathData="M54 13 C32 13 18 28 17 47 C16 63 19 79 27 93 L31 82 L34 96 L39 85 L43 99 L48 89 L54 101 L60 89 L65 99 L69 85 L74 96 L77 82 L81 93 C89 79 92 63 91 47 C90 28 76 13 54 13 Z" android:fillColor="#FFFFFFFF" />
-    <path android:pathData="M30 40 L24 8 L47 27 Z" android:fillColor="#FFFFFFFF" />
-    <path android:pathData="M78 40 L84 8 L61 27 Z" android:fillColor="#FFFFFFFF" />
+    android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+  <group android:translateX="-34" android:translateY="-30">
+    <path android:fillColor="#FFFFFF" android:pathData="M41.5,36.5h5v5h-5zM46.5,36.5h5v5h-5zM51.5,36.5h5v5h-5zM56.5,36.5h5v5h-5zM61.5,36.5h5v5h-5zM41.5,41.5h5v5h-5zM41.5,46.5h5v5h-5zM41.5,51.5h5v5h-5zM46.5,51.5h5v5h-5zM51.5,51.5h5v5h-5zM56.5,51.5h5v5h-5zM41.5,56.5h5v5h-5zM41.5,61.5h5v5h-5zM41.5,66.5h5v5h-5zM46.5,66.5h5v5h-5zM51.5,66.5h5v5h-5zM56.5,66.5h5v5h-5zM61.5,66.5h5v5h-5z" />
   </group>
+    <group android:translateX="-31.5" android:translateY="-29"><path android:fillColor="#FFFFFF" android:pathData="M64,55h2.5v2.5h-2.5zM66.5,55h2.5v2.5h-2.5zM69,55h2.5v2.5h-2.5zM71.5,55h2.5v2.5h-2.5zM74,55h2.5v2.5h-2.5zM76.5,55h2.5v2.5h-2.5zM64,57.5h2.5v2.5h-2.5zM66.5,57.5h2.5v2.5h-2.5zM69,57.5h2.5v2.5h-2.5zM71.5,57.5h2.5v2.5h-2.5zM74,57.5h2.5v2.5h-2.5zM76.5,57.5h2.5v2.5h-2.5zM64,60h2.5v2.5h-2.5zM66.5,60h2.5v2.5h-2.5zM69,60h2.5v2.5h-2.5zM71.5,60h2.5v2.5h-2.5zM74,60h2.5v2.5h-2.5zM76.5,60h2.5v2.5h-2.5zM64,62.5h2.5v2.5h-2.5zM66.5,62.5h2.5v2.5h-2.5zM69,62.5h2.5v2.5h-2.5zM71.5,62.5h2.5v2.5h-2.5zM74,62.5h2.5v2.5h-2.5zM76.5,62.5h2.5v2.5h-2.5zM66.5,65h2.5v2.5h-2.5zM69,65h2.5v2.5h-2.5zM71.5,65h2.5v2.5h-2.5zM74,65h2.5v2.5h-2.5zM66.5,67.5h2.5v2.5h-2.5zM69,67.5h2.5v2.5h-2.5zM71.5,67.5h2.5v2.5h-2.5zM74,67.5h2.5v2.5h-2.5zM69,70h2.5v2.5h-2.5zM71.5,70h2.5v2.5h-2.5z" /></group>
 </vector>
