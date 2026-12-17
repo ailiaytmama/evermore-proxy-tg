@@ -335,10 +335,10 @@ inb = [{
     "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
     "settings": {"method": "2022-blake3-aes-128-gcm", "password": key, "network": "tcp,udp"}}]
 if path and os.environ.get("VUUID"):
-    # VLESS внутри обычного веб-соединения (HTTP → WebSocket), с поддержкой mux.
+    # VMess внутри обычного веб-соединения (HTTP → WebSocket), с поддержкой mux.
     inb.append({
-        "listen": "0.0.0.0", "port": 8080, "protocol": "vless",
-        "settings": {"clients": [{"id": os.environ["VUUID"]}], "decryption": "none"},
+        "listen": "0.0.0.0", "port": 8080, "protocol": "vmess",
+        "settings": {"clients": [{"id": os.environ["VUUID"]}]},
         "streamSettings": {"network": "ws", "wsSettings": {"path": path}}})
 c = {
   "log": {"loglevel": "warning"},
@@ -392,7 +392,7 @@ slim_show() {
   if [ -f "$DIR/ws.path" ]; then
     local p; p=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(open(sys.argv[1]).read().strip(),safe=""))' "$DIR/ws.path")
     printf '%s%s[ Evermore VPN — для приложения Evermore VPN (маскировка под сайт) ]%s\n' "$B" "$G1" "$R"
-    echo "vless://$(cat "$DIR/vless.uuid")@$ip:80?encryption=none&security=none&type=ws&path=$p#Evermore%20VPN"
+    echo "vmess://$(cat "$DIR/vless.uuid")@$ip:80?type=ws&path=$p#Evermore%20VPN"
     echo
     printf '%s%s[ Запасная — для Happ / v2RayTun / Hiddify ]%s\n' "$B" "$G2" "$R"
   else

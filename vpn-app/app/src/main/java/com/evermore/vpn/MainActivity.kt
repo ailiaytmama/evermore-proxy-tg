@@ -383,7 +383,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
 private fun pasteUrl(ctx: Context): String? {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
     val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
-    val link = Regex("(ss|vless)://\\S+").find(text)?.value
+    val link = Regex("(ss|vless|vmess)://\\S+").find(text)?.value
     if (link == null || parseServer(link) == null) {
         VpnState.error.value = "В буфере нет ссылки на сервер"
         return null

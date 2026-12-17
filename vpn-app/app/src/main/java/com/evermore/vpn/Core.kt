@@ -83,9 +83,9 @@ object Prefs {
 data class ServerInfo(val name: String, val host: String, val port: Int, val method: String, val ws: Boolean = false)
 
 fun parseServer(url: String): ServerInfo? {
-    if (url.startsWith("vless://")) return XrayEngine.parse(url)?.let {
+    if (url.startsWith("vless://") || url.startsWith("vmess://")) return XrayEngine.parse(url)?.let {
         ServerInfo(url.substringAfter('#', "Evermore VPN").let { n -> URLDecoder.decode(n, "UTF-8") }.ifBlank { "Evermore VPN" },
-            it.host, it.port, "vless", true)
+            it.host, it.port, it.method, true)
     }
     if (!url.startsWith("ss://")) return null
     return try {

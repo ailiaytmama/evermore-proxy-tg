@@ -22,16 +22,17 @@ object XrayEngine {
                   val vless: Boolean = false)
 
     fun parse(url: String): Ss? =
-        if (url.trim().startsWith("vless://")) parseVless(url.trim()) else parseSs(url)
+        if (url.trim().startsWith("vless://") || url.trim().startsWith("vmess://")) parseVless(url.trim()) else parseSs(url)
 
     /** vless://UUID@host:port?type=ws&path=…#имя */
     private fun parseVless(url: String): Ss? = try {
-        val main = url.removePrefix("vless://").substringBefore('#')
+        val proto = url.substringBefore("://")
+        val main = url.substringAfter("://").substringBefore('#')
         val id = main.substringBefore('@')
         val hostPort = main.substringAfter('@').substringBefore('?').trimEnd('/')
         val q = query(url)
         Ss(hostPort.substringBeforeLast(':').trim('[', ']'), hostPort.substringAfterLast(':').toInt(),
-            "vless", id, ws = q["type"] == "ws", path = q["path"] ?: "/", wsHost = q["host"] ?: "", vless = true)
+            proto, id, ws = q["type"] == "ws", path = q["path"] ?: "/", wsHost = q["host"] ?: "", vless = true)
     } catch (_: Exception) { null }
 
     private fun query(url: String): Map<String, String> =
@@ -61,9 +62,11 @@ object XrayEngine {
     private fun config(ss: Ss, mux: Boolean, frag: Boolean): String {
         val outbound = JSONObject().put("tag", "proxy")
         if (ss.vless) {
-            outbound.put("protocol", "vless").put("settings", JSONObject().put("vnext", JSONArray().put(
-                JSONObject().put("address", ss.host).put("port", ss.port).put("users", JSONArray().put(
-                    JSONObject().put("id", ss.password).put("encryption", "none"))))))
+            // VMess сам шифрует трафик, поэтому Xray разрешает его без TLS.
+            val user = if (ss.method == "vmess") JSONObject().put("id", ss.password).put("security", "aes-128-gcm")
+                       else JSONObject().put("id", ss.password).put("encryption", "none")
+            outbound.put("protocol", ss.method).put("settings", JSONObject().put("vnext", JSONArray().put(
+                JSONObject().put("address", ss.host).put("port", ss.port).put("users", JSONArray().put(user)))))
         } else {
             outbound.put("protocol", "shadowsocks").put("settings", JSONObject().put("servers", JSONArray().put(
                 JSONObject().put("address", ss.host).put("port", ss.port)
