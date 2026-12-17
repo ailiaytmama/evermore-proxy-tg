@@ -10,6 +10,7 @@
   на сервер GitHub они не уходят.
 """
 import base64
+import hashlib
 import json
 import os
 import secrets
@@ -50,6 +51,10 @@ CREATE TABLE IF NOT EXISTS pays (
   id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, months INTEGER, amount INTEGER,
   status TEXT, created INTEGER);
 """)
+try:
+    db.execute("ALTER TABLE pays ADD COLUMN ext TEXT")
+except sqlite3.OperationalError:
+    pass
 db.commit()
 
 
@@ -361,9 +366,85 @@ def money(amount, pid):
     return f"{amount},{kop(pid):02d} ₽"
 
 
+# ───────────────────────── Т-Касса (СБП с фиксированной суммой) ─────────────────────────
+KASSA = "https://securepay.tinkoff.ru/v2/"
+
+
+def kassa_on():
+    return bool(kv("tk_key") and kv("tk_pass"))
+
+
+def kassa(method, **params):
+    """Запрос к API Т-Кассы. Подпись: SHA-256 от значений полей + Password, отсортированных по имени."""
+    params["TerminalKey"] = kv("tk_key")
+    sign = {k: v for k, v in params.items() if not isinstance(v, (dict, list))}
+    sign["Password"] = kv("tk_pass")
+    params["Token"] = hashlib.sha256("".join(str(sign[k]).lower() if isinstance(sign[k], bool) else str(sign[k])
+                                             for k in sorted(sign)).encode()).hexdigest()
+    req = urllib.request.Request(KASSA + method, data=json.dumps(params).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            res = json.load(r)
+    except Exception as e:
+        res = {"Success": False, "Message": str(e)}
+    if not res.get("Success"):
+        print(f"[kassa] {method}: {res.get('ErrorCode')} {res.get('Message')} {res.get('Details')}", flush=True)
+    return res
+
+
+def kassa_create(pid, amount_rub, months):
+    """Создаёт платёж и возвращает ссылку СБП (открывает банк с готовой суммой) или страницу оплаты."""
+    r = kassa("Init", Amount=int(amount_rub * 100), OrderId=f"EVM-{pid}-{int(time.time())}",
+              Description=f"Evermore VPN, {months} мес.", PayType="O")
+    if not r.get("Success"):
+        return None, None
+    pay_id = str(r["PaymentId"])
+    url = r.get("PaymentURL")
+    q = kassa("GetQr", PaymentId=pay_id, DataType="PAYLOAD")
+    if q.get("Success") and q.get("Data"):
+        url = q["Data"]
+    return pay_id, url
+
+
+def kassa_poll():
+    """Проверяем незавершённые платежи: оплачено → продлеваем без участия владельца."""
+    with lock:
+        rows = db.execute("SELECT * FROM pays WHERE status IN ('new','pending') AND ext IS NOT NULL "
+                          "AND created>?", (int(time.time()) - 2 * 86400,)).fetchall()
+    for p in rows:
+        st = kassa("GetState", PaymentId=p["ext"])
+        status = st.get("Status")
+        if status == "CONFIRMED":
+            with lock:
+                cur = db.execute("UPDATE pays SET status='ok' WHERE id=? AND status IN ('new','pending')", (p["id"],))
+                db.commit()
+            if cur.rowcount:
+                u = extend(p["uid"], p["months"] * 30)
+                send(u["id"], f"💳 <b>Оплата принята</b>\n\nПодписка продлена до <b>{fmt_date(u['expires'])}</b>",
+                     main_kb(u))
+                set_menu(u)
+                notify_admins(f"✅ Оплачено через СБП: EVM-{p['id']} · {p['amount']} ₽ · "
+                              f"{esc(u['name'])}{' @' + u['username'] if u['username'] else ''} → до {fmt_date(u['expires'])}")
+        elif status in ("REJECTED", "CANCELED", "DEADLINE_EXPIRED", "AUTH_FAIL"):
+            with lock:
+                db.execute("UPDATE pays SET status='cancel' WHERE id=?", (p["id"],))
+                db.commit()
+
+
+def kassa_loop():
+    while True:
+        try:
+            if kassa_on():
+                kassa_poll()
+        except Exception as e:
+            print(f"[kassa] {e!r}", flush=True)
+        time.sleep(15)
+
+
 def pay_menu(chat, msg_id=None):
     p1, p3 = prices()
-    if not kv("sbp_phone") and not bank():
+    if not kassa_on() and not kv("sbp_phone") and not bank():
         text = "💳 Оплата пока не настроена. Напишите владельцу — продлит вручную."
         kb = [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]]
     else:
@@ -384,6 +465,21 @@ def pay_plan(u, months, msg_id):
                          (u["id"], months, amount, "new", int(time.time())))
         db.commit()
         pid = cur.lastrowid
+    if kassa_on():
+        ext, url = kassa_create(pid, amount, months)
+        if url:
+            with lock:
+                db.execute("UPDATE pays SET ext=?, status='pending' WHERE id=?", (ext, pid))
+                db.commit()
+            return edit(u["id"], msg_id,
+                        f"💳 <b>Оплата подписки</b> · {months} мес.\n\nК оплате: <b>{amount} ₽</b>\n\n"
+                        "Нажмите кнопку — откроется ваш банк с уже готовой суммой. "
+                        "После оплаты подписка продлится автоматически в течение минуты.",
+                        [[{"text": f"⚡️ Оплатить {amount} ₽ по СБП", "url": url}],
+                         [{"text": "Отмена", "callback_data": f"cancel:{pid}"}]])
+        if not bank() and not kv("sbp_phone"):
+            return edit(u["id"], msg_id, "Не удалось создать платёж. Попробуйте через минуту или напишите в поддержку.",
+                        [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
     b = bank()
     sum_ = money(amount, pid)
     text = f"💳 <b>Оплата подписки</b> · {months} мес.\n\nСумма: <b>{sum_}</b>\n" \
@@ -448,6 +544,8 @@ ADMIN_HELP = (
     "/extend <i>id</i> <i>дней</i> — продлить вручную\n"
     "/revoke <i>id</i> — отключить и забрать ключ\n"
     "/setpay <i>телефон</i> <i>банк</i> <i>имя</i> — реквизиты СБП\n"
+    "/setkassa <i>TerminalKey</i> <i>пароль</i> — Т-Касса: СБП с готовой суммой и автопродление\n"
+    "/delkassa — отключить Т-Кассу\n"
     "/setbank — реквизиты счёта (с новой строки вставьте блок «Реквизиты для пополнения счета»)\n"
     "/delbank, /delpay — убрать счёт / СБП\n"
     "/setprice <i>1 мес</i> <i>3 мес</i> — цены в рублях\n"
@@ -461,7 +559,7 @@ def admin(chat, cmd, args, raw_text=""):
         sp = kv("sbp_phone")
         p1, p3 = prices()
         acc = bank().get("Номер счета")
-        send(chat, ADMIN_HELP + f"\n\nСчёт: {('…' + acc[-4:]) if acc else 'нет'} · СБП: {esc(sp) if sp else 'нет'} · цены: {p1} / {p3} ₽")
+        send(chat, ADMIN_HELP + f"\n\nТ-Касса: {'✅' if kassa_on() else 'нет'} · Счёт: {('…' + acc[-4:]) if acc else 'нет'} · СБП: {esc(sp) if sp else 'нет'} · цены: {p1} / {p3} ₽")
     elif cmd == "/invite":
         days = int(args[0]) if args and args[0].isdigit() else 30
         uses = int(args[1]) if len(args) > 1 and args[1].isdigit() else 1
@@ -509,6 +607,18 @@ def admin(chat, cmd, args, raw_text=""):
             return send(chat, "Не нашёл номер счёта и БИК. Отправьте /setbank и с новой строки весь блок реквизитов.")
         set_kv("bank", json.dumps(b, ensure_ascii=False))
         send(chat, "✅ Реквизиты сохранены:\n\n" + "\n".join(f"{esc(k)}: <code>{esc(v)}</code>" for k, v in b.items()))
+    elif cmd == "/setkassa" and len(args) >= 2:
+        set_kv("tk_key", args[0])
+        set_kv("tk_pass", args[1])
+        tg("deleteMessage", chat_id=chat, message_id=MSG_ID.get("id"))
+        r = kassa("GetState", PaymentId="1")
+        ok = r.get("ErrorCode") != "204" and "Token" not in str(r.get("Message", ""))
+        send(chat, "✅ Т-Касса подключена. Сообщение с паролем я удалил из чата.\n"
+                   + ("" if ok else f"⚠️ Касса ответила: {esc(str(r.get('Message')))} {esc(str(r.get('Details', '')))} — проверьте ключ и пароль."))
+    elif cmd == "/delkassa":
+        set_kv("tk_key", "")
+        set_kv("tk_pass", "")
+        send(chat, "Т-Касса отключена")
     elif cmd == "/delbank":
         set_kv("bank", "")
         send(chat, "Реквизиты счёта убраны")
@@ -547,8 +657,12 @@ def admin(chat, cmd, args, raw_text=""):
 
 
 # ───────────────────────── обработка апдейтов ─────────────────────────
+MSG_ID = {}
+
+
 def on_message(m):
     chat = m["chat"]["id"]
+    MSG_ID["id"] = m.get("message_id")
     if m["chat"].get("type") != "private":
         return
     u = upsert_user(m["from"])
@@ -667,6 +781,7 @@ def main():
     ])
     sync_xray()
     threading.Thread(target=housekeeping, daemon=True).start()
+    threading.Thread(target=kassa_loop, daemon=True).start()
     offset = 0
     while True:
         ups = tg("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query"])
