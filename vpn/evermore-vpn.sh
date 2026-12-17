@@ -415,6 +415,18 @@ UNIT
   echo "После этого ты — владелец, и бот сам подскажет, что делать дальше."
 }
 
+cmd_bot_update() {
+  need_root
+  [ -f "$DIR/bot.env" ] || die "Бот ещё не установлен: evermore-vpn bot"
+  curl -fsSL "https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/main/vpn/bot/bot.py?$(date +%s)" -o /opt/evermore-bot/bot.py.new \
+    || die "Не удалось скачать бота"
+  python3 -m py_compile /opt/evermore-bot/bot.py.new || die "В новом bot.py ошибка — оставляю старый"
+  mv /opt/evermore-bot/bot.py.new /opt/evermore-bot/bot.py
+  systemctl restart evermore-bot
+  sleep 2
+  systemctl is-active --quiet evermore-bot && echo "Бот обновлён и работает" || die "Бот не запустился: journalctl -u evermore-bot -n 30"
+}
+
 cmd_ws() {
   need_root
   [ -f "$DIR/ss.key" ] || die "Сначала: evermore-vpn plain"
@@ -566,6 +578,7 @@ case "${1:-}" in
   ws)        cmd_ws;;
   reload)    cmd_reload;;
   bot)       shift; cmd_bot "$@";;
+  bot-update) cmd_bot_update;;
   status)    cmd_status;;
   relay)     shift; cmd_relay "$@";;
   uninstall) cmd_uninstall;;

@@ -71,6 +71,22 @@ def owner_id():
     return int(v) if v else None
 
 
+def admins():
+    """Владелец + соавторы, которых он добавил через /addadmin."""
+    ids = [int(x) for x in (kv("admins", "") or "").split(",") if x.strip().isdigit()]
+    o = owner_id()
+    return ([o] if o else []) + [i for i in ids if i != o]
+
+
+def is_admin(uid):
+    return uid in admins()
+
+
+def notify_admins(text, kb=None):
+    for a in admins():
+        send(a, text, kb)
+
+
 def user(uid):
     with lock:
         return db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
@@ -300,9 +316,8 @@ def try_code(u, code):
         db.commit()
     u = extend(u["id"], c["days"])
     send(u["id"], f"✅ Код принят! Доступ открыт на <b>{c['days']} дн.</b>")
-    o = owner_id()
-    if o:
-        send(o, f"👋 Новый пользователь по коду <code>{code}</code>: {esc(u['name'])}"
+    if True:
+        notify_admins(f"👋 Новый пользователь по коду <code>{code}</code>: {esc(u['name'])}"
                 f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)")
     welcome(u)
     return True
@@ -354,23 +369,22 @@ def pay_done(u, pid, msg_id):
         db.commit()
     edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {p['amount']} ₽ отправлен на проверку.\n"
                           "Как только владелец подтвердит — придёт сообщение.")
-    o = owner_id()
-    if o:
-        send(o, f"💰 <b>Платёж EVM-{pid}</b>\n{esc(u['name'])}"
+    if True:
+        notify_admins(f"💰 <b>Платёж EVM-{pid}</b>\n{esc(u['name'])}"
                 f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)\n"
                 f"Сумма: <b>{p['amount']} ₽</b> за {p['months']} мес.\n\nДеньги пришли?",
              [[{"text": "✅ Подтвердить", "callback_data": f"ok:{pid}"},
                {"text": "❌ Отклонить", "callback_data": f"no:{pid}"}]])
 
 
-def pay_decide(pid, ok, msg_id):
+def pay_decide(pid, ok, msg_id, who):
     with lock:
         p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
         if not p or p["status"] != "pending":
             return
         db.execute("UPDATE pays SET status=? WHERE id=?", ("ok" if ok else "rejected", pid))
         db.commit()
-    o = owner_id()
+    o = who
     if ok:
         u = extend(p["uid"], p["months"] * 30)
         send(u["id"], f"💳 <b>Оплата принята</b>\n\nПодписка продлена до <b>{fmt_date(u['expires'])}</b>",
@@ -392,7 +406,8 @@ ADMIN_HELP = (
     "/revoke <i>id</i> — отключить и забрать ключ\n"
     "/setpay <i>телефон</i> <i>банк</i> <i>имя</i> — реквизиты СБП\n"
     "/setprice <i>1 мес</i> <i>3 мес</i> — цены в рублях\n"
-    "/say <i>текст</i> — сообщение всем с активной подпиской"
+    "/say <i>текст</i> — сообщение всем с активной подпиской\n"
+    "/addadmin <i>id</i>, /deladmin <i>id</i> — соавторы (только владелец)"
 )
 
 
@@ -427,8 +442,8 @@ def admin(chat, cmd, args):
         set_menu(u)
     elif cmd == "/revoke" and args and args[0].isdigit():
         uid = int(args[0])
-        if uid == owner_id():
-            return send(chat, "Себя отключить нельзя 🙂")
+        if is_admin(uid):
+            return send(chat, "Администратора отключить нельзя — сначала /deladmin")
         with lock:
             db.execute("UPDATE users SET expires=0, uuid=NULL WHERE id=?", (uid,))
             db.commit()
@@ -446,6 +461,19 @@ def admin(chat, cmd, args):
         set_kv("price1", args[0])
         set_kv("price3", args[1])
         send(chat, f"✅ Цены: 1 мес — {args[0]} ₽, 3 мес — {args[1]} ₽")
+    elif cmd in ("/addadmin", "/deladmin") and args and args[0].isdigit():
+        if chat != owner_id():
+            return send(chat, "Это может только владелец.")
+        ids = [i for i in admins() if i != owner_id()]
+        t = int(args[0])
+        ids = (ids + [t]) if cmd == "/addadmin" and t not in ids else [i for i in ids if i != t or cmd == "/addadmin"]
+        set_kv("admins", ",".join(map(str, ids)))
+        send(chat, "✅ Администраторы: " + ", ".join(f"<code>{i}</code>" for i in admins()))
+        if cmd == "/addadmin":
+            u = user(t)
+            if u and not active(u):
+                extend(t, None)
+            send(t, "🛠 Вас назначили администратором Evermore VPN. Команды — /admin")
     elif cmd == "/say" and args:
         text = " ".join(args)
         with lock:
@@ -482,7 +510,7 @@ def on_message(m):
             send(chat, "Неверный код.")
         return
 
-    if chat == owner_id() and cmd and cmd not in ("/start", "/key", "/pay", "/help"):
+    if is_admin(chat) and cmd and cmd not in ("/start", "/key", "/pay", "/help"):
         admin(chat, cmd, args)
         return
 
@@ -535,8 +563,8 @@ def on_callback(q):
             db.execute("UPDATE pays SET status='cancel' WHERE id=? AND uid=? AND status='new'", (int(data[7:]), chat))
             db.commit()
         edit(chat, msg_id, "Оплата отменена.")
-    elif data[:3] in ("ok:", "no:") and chat == owner_id():
-        pay_decide(int(data[3:]), data.startswith("ok:"), msg_id)
+    elif data[:3] in ("ok:", "no:") and is_admin(chat):
+        pay_decide(int(data[3:]), data.startswith("ok:"), msg_id, chat)
 
 
 # ───────────────────────── фон: сроки ─────────────────────────
