@@ -1,0 +1,602 @@
+#!/usr/bin/env python3
+"""Evermore VPN — Telegram-бот.
+
+Работает на том же сервере, что и VPN. Только стандартная библиотека Python.
+
+* доступ по коду-приглашению (владелец выдаёт /invite);
+* каждому — личный ключ (VMess UUID), который можно отозвать;
+* продление: оплата по СБП, владелец подтверждает кнопкой;
+* мини-приложение (GitHub Pages) получает данные пользователя в #хэше ссылки —
+  на сервер GitHub они не уходят.
+"""
+import base64
+import json
+import os
+import secrets
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+import uuid as uuidlib
+from datetime import datetime, timezone, timedelta
+
+TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+CLAIM_CODE = os.environ.get("CLAIM_CODE", "").strip()
+DIR = os.environ.get("EVERMORE_DIR", "/etc/evermore")
+DB_PATH = os.path.join(DIR, "bot.db")
+CLIENTS = os.path.join(DIR, "clients.json")
+WEBAPP = os.environ.get("WEBAPP_URL", "https://ailiaytmama.github.io/evermore-proxy-tg/app/")
+REPO = "ailiaytmama/evermore-proxy-tg"
+API = f"https://api.telegram.org/bot{TOKEN}/"
+MSK = timezone(timedelta(hours=3))
+FOREVER = 4102444800  # 2100-01-01
+
+if not TOKEN:
+    sys.exit("BOT_TOKEN не задан")
+
+db = sqlite3.connect(DB_PATH, check_same_thread=False)
+db.row_factory = sqlite3.Row
+lock = threading.RLock()
+db.executescript("""
+CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, name TEXT, username TEXT, uuid TEXT,
+  expires INTEGER DEFAULT 0, created INTEGER, code TEXT, warned INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, days INTEGER, uses INTEGER, created INTEGER);
+CREATE TABLE IF NOT EXISTS pays (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, months INTEGER, amount INTEGER,
+  status TEXT, created INTEGER);
+""")
+db.commit()
+
+
+# ───────────────────────── хранилище ─────────────────────────
+def kv(k, default=None):
+    with lock:
+        r = db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
+    return r["v"] if r else default
+
+
+def set_kv(k, v):
+    with lock:
+        db.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (k, str(v)))
+        db.commit()
+
+
+def owner_id():
+    v = kv("owner")
+    return int(v) if v else None
+
+
+def user(uid):
+    with lock:
+        return db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+
+
+def active(u):
+    return u is not None and u["expires"] > time.time()
+
+
+def fmt_date(ts):
+    if ts >= FOREVER:
+        return "бессрочно"
+    return datetime.fromtimestamp(ts, MSK).strftime("%d.%m.%Y")
+
+
+def days_left(ts):
+    return max(0, int((ts - time.time() + 86399) // 86400))
+
+
+def read(path, default=""):
+    try:
+        return open(path).read().strip()
+    except Exception:
+        return default
+
+
+# ───────────────────────── Telegram API ─────────────────────────
+def tg(method, **params):
+    data = json.dumps(params).encode()
+    req = urllib.request.Request(API + method, data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=70) as r:
+            res = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            res = json.load(e)
+        except Exception:
+            res = {"ok": False, "description": str(e)}
+    except Exception as e:
+        res = {"ok": False, "description": str(e)}
+    if not res.get("ok"):
+        print(f"[tg] {method}: {res.get('description')}", file=sys.stderr, flush=True)
+    return res.get("result")
+
+
+def send(chat, text, kb=None, **kw):
+    p = dict(chat_id=chat, text=text, parse_mode="HTML", disable_web_page_preview=True, **kw)
+    if kb:
+        p["reply_markup"] = {"inline_keyboard": kb}
+    return tg("sendMessage", **p)
+
+
+def edit(chat, msg_id, text, kb=None):
+    p = dict(chat_id=chat, message_id=msg_id, text=text, parse_mode="HTML", disable_web_page_preview=True)
+    p["reply_markup"] = {"inline_keyboard": kb or []}
+    return tg("editMessageText", **p)
+
+
+def esc(s):
+    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+BOT = {}
+
+
+def bot_username():
+    if "u" not in BOT:
+        me = tg("getMe") or {}
+        BOT["u"] = me.get("username", "")
+    return BOT["u"]
+
+
+# ───────────────────────── VPN ─────────────────────────
+def vpn_link(uid_str):
+    ip = read(os.path.join(DIR, "ip"))
+    path = urllib.parse.quote(read(os.path.join(DIR, "ws.path"), "/"), safe="")
+    return f"vmess://{uid_str}@{ip}:80?type=ws&path={path}#Evermore%20VPN"
+
+
+def sync_xray(force=False):
+    """Записываем ключи активных пользователей и перезапускаем Xray, если список изменился."""
+    with lock:
+        rows = db.execute("SELECT uuid FROM users WHERE expires>? AND uuid IS NOT NULL", (int(time.time()),)).fetchall()
+    want = sorted(r["uuid"] for r in rows)
+    try:
+        have = sorted(json.load(open(CLIENTS)))
+    except Exception:
+        have = None
+    if want == have and not force:
+        return
+    tmp = CLIENTS + ".tmp"
+    json.dump(want, open(tmp, "w"))
+    os.replace(tmp, CLIENTS)
+    r = subprocess.run(["/usr/local/bin/evermore-vpn", "reload"], capture_output=True, text=True)
+    print(f"[xray] reload → {r.returncode} {r.stderr.strip()[-200:]}", flush=True)
+
+
+APK = {"t": 0, "url": f"https://github.com/{REPO}/releases"}
+
+
+def apk_url():
+    if time.time() - APK["t"] < 3600:
+        return APK["url"]
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases?per_page=40",
+                                     headers={"User-Agent": "evermore-bot"})
+        rels = json.load(urllib.request.urlopen(req, timeout=15))
+        best = None
+        for r in rels:
+            tag = r.get("tag_name", "")
+            if not tag.startswith("vpn-v"):
+                continue
+            try:
+                n = tuple(int(x) for x in tag[5:].split("."))
+            except ValueError:
+                continue
+            a = next((x for x in r.get("assets", []) if x["name"].endswith(".apk")), None)
+            if a and (best is None or n > best[0]):
+                best = (n, a["browser_download_url"])
+        if best:
+            APK["url"] = best[1]
+        APK["t"] = time.time()
+    except Exception as e:
+        print(f"[apk] {e}", flush=True)
+    return APK["url"]
+
+
+def support_url():
+    o = owner_id()
+    ou = user(o) if o else None
+    if ou and ou["username"]:
+        return f"https://t.me/{ou['username']}"
+    return f"https://t.me/{bot_username()}?start=help"
+
+
+def prices():
+    return int(kv("price1", 100)), int(kv("price3", 270))
+
+
+def webapp_url(u):
+    p1, _ = prices()
+    data = {
+        "n": u["name"] or "",
+        "e": u["expires"],
+        "l": vpn_link(u["uuid"]) if u["uuid"] else "",
+        "a": apk_url(),
+        "b": bot_username(),
+        "s": support_url(),
+        "p": p1,
+    }
+    raw = base64.urlsafe_b64encode(json.dumps(data, ensure_ascii=False).encode()).decode().rstrip("=")
+    return f"{WEBAPP}#d={raw}"
+
+
+def set_menu(u):
+    """Кнопка «Открыть VPN» слева от поля ввода — с личными данными пользователя."""
+    if active(u):
+        tg("setChatMenuButton", chat_id=u["id"],
+           menu_button={"type": "web_app", "text": "Открыть VPN", "web_app": {"url": webapp_url(u)}})
+    else:
+        tg("setChatMenuButton", chat_id=u["id"], menu_button={"type": "commands"})
+
+
+# ───────────────────────── экраны ─────────────────────────
+def main_kb(u):
+    return [
+        [{"text": "📱 Открыть приложение", "web_app": {"url": webapp_url(u)}}],
+        [{"text": "💳 Продлить подписку", "callback_data": "pay"}],
+        [{"text": "💬 Связаться с поддержкой", "url": support_url()}],
+    ]
+
+
+def welcome(u):
+    left = "∞" if u["expires"] >= FOREVER else str(days_left(u["expires"]))
+    text = (
+        f"🐺 <b>Evermore VPN</b>\n\n"
+        f"Подписка активна до <b>{fmt_date(u['expires'])}</b>"
+        + (f" · осталось {left} дн." if u["expires"] < FOREVER else "") + "\n\n"
+        "1️⃣ <b>Откройте приложение</b> кнопкой ниже\n\n"
+        "2️⃣ Нажмите «Установка» и следуйте шагам — это пара минут\n\n"
+        "3️⃣ Готово! Пользуйтесь Evermore VPN 🙌\n\n"
+        "Возникли вопросы? Напишите в поддержку — обязательно поможем 🧑‍💻"
+    )
+    send(u["id"], text, main_kb(u))
+    set_menu(u)
+
+
+def ask_code(chat):
+    send(chat, "🐺 <b>Evermore VPN</b> — закрытый VPN для своих.\n\n"
+               "🔑 Чтобы получить доступ, отправьте сюда <b>код-приглашение</b>.\n"
+               "Код можно получить у владельца.")
+
+
+def upsert_user(frm):
+    uid = frm["id"]
+    name = (frm.get("first_name", "") + " " + frm.get("last_name", "")).strip()
+    with lock:
+        if user(uid):
+            db.execute("UPDATE users SET name=?, username=? WHERE id=?", (name, frm.get("username"), uid))
+        else:
+            db.execute("INSERT INTO users (id,name,username,created) VALUES (?,?,?,?)",
+                       (uid, name, frm.get("username"), int(time.time())))
+        db.commit()
+    return user(uid)
+
+
+def extend(uid, days):
+    with lock:
+        u = user(uid)
+        base = max(time.time(), u["expires"] or 0)
+        new = FOREVER if days is None else int(base + days * 86400)
+        db.execute("UPDATE users SET expires=?, warned=0, uuid=COALESCE(uuid, ?) WHERE id=?",
+                   (new, str(uuidlib.uuid4()), uid))
+        db.commit()
+    sync_xray()
+    return user(uid)
+
+
+def try_code(u, code):
+    code = code.strip().upper()
+    with lock:
+        c = db.execute("SELECT * FROM codes WHERE code=?", (code,)).fetchone()
+        if not c or c["uses"] <= 0:
+            return False
+        db.execute("UPDATE codes SET uses=uses-1 WHERE code=?", (code,))
+        db.execute("UPDATE users SET code=? WHERE id=?", (code, u["id"]))
+        db.commit()
+    u = extend(u["id"], c["days"])
+    send(u["id"], f"✅ Код принят! Доступ открыт на <b>{c['days']} дн.</b>")
+    o = owner_id()
+    if o:
+        send(o, f"👋 Новый пользователь по коду <code>{code}</code>: {esc(u['name'])}"
+                f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)")
+    welcome(u)
+    return True
+
+
+# ───────────────────────── оплата ─────────────────────────
+def pay_menu(chat, msg_id=None):
+    p1, p3 = prices()
+    if not kv("sbp_phone"):
+        text = "💳 Оплата пока не настроена. Напишите владельцу — продлит вручную."
+        kb = [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]]
+    else:
+        text = "💳 <b>Продление подписки</b>\n\nВыберите срок:"
+        kb = [[{"text": f"1 месяц — {p1} ₽", "callback_data": "plan:1"}],
+              [{"text": f"3 месяца — {p3} ₽", "callback_data": "plan:3"}]]
+    if msg_id:
+        edit(chat, msg_id, text, kb)
+    else:
+        send(chat, text, kb)
+
+
+def pay_plan(u, months, msg_id):
+    p1, p3 = prices()
+    amount = p1 if months == 1 else p3
+    with lock:
+        cur = db.execute("INSERT INTO pays (uid,months,amount,status,created) VALUES (?,?,?,?,?)",
+                         (u["id"], months, amount, "new", int(time.time())))
+        db.commit()
+        pid = cur.lastrowid
+    text = (
+        f"💳 <b>Оплата по СБП</b>\n\n"
+        f"Сумма: <b>{amount} ₽</b> ({months} мес.)\n"
+        f"Телефон: <code>{esc(kv('sbp_phone'))}</code>\n"
+        f"Банк: <b>{esc(kv('sbp_bank', ''))}</b>\n"
+        f"Получатель: {esc(kv('sbp_name', ''))}\n\n"
+        f"В комментарии к переводу укажите: <code>EVM-{pid}</code>\n\n"
+        "После перевода нажмите «Я оплатил» — подписка продлится, как только владелец подтвердит платёж."
+    )
+    edit(u["id"], msg_id, text, [[{"text": "✅ Я оплатил", "callback_data": f"paid:{pid}"}],
+                                  [{"text": "Отмена", "callback_data": f"cancel:{pid}"}]])
+
+
+def pay_done(u, pid, msg_id):
+    with lock:
+        p = db.execute("SELECT * FROM pays WHERE id=? AND uid=?", (pid, u["id"])).fetchone()
+        if not p or p["status"] != "new":
+            return
+        db.execute("UPDATE pays SET status='pending' WHERE id=?", (pid,))
+        db.commit()
+    edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {p['amount']} ₽ отправлен на проверку.\n"
+                          "Как только владелец подтвердит — придёт сообщение.")
+    o = owner_id()
+    if o:
+        send(o, f"💰 <b>Платёж EVM-{pid}</b>\n{esc(u['name'])}"
+                f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)\n"
+                f"Сумма: <b>{p['amount']} ₽</b> за {p['months']} мес.\n\nДеньги пришли?",
+             [[{"text": "✅ Подтвердить", "callback_data": f"ok:{pid}"},
+               {"text": "❌ Отклонить", "callback_data": f"no:{pid}"}]])
+
+
+def pay_decide(pid, ok, msg_id):
+    with lock:
+        p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
+        if not p or p["status"] != "pending":
+            return
+        db.execute("UPDATE pays SET status=? WHERE id=?", ("ok" if ok else "rejected", pid))
+        db.commit()
+    o = owner_id()
+    if ok:
+        u = extend(p["uid"], p["months"] * 30)
+        send(u["id"], f"💳 <b>Оплата принята</b>\n\nПодписка продлена до <b>{fmt_date(u['expires'])}</b>",
+             main_kb(u))
+        set_menu(u)
+        edit(o, msg_id, f"✅ EVM-{pid}: подтверждено, продлено до {fmt_date(u['expires'])}")
+    else:
+        send(p["uid"], f"❌ Платёж <code>EVM-{pid}</code> не найден. Если вы точно оплатили — напишите в поддержку.",
+             [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
+        edit(o, msg_id, f"❌ EVM-{pid}: отклонено")
+
+
+# ───────────────────────── команды владельца ─────────────────────────
+ADMIN_HELP = (
+    "🛠 <b>Панель владельца</b>\n\n"
+    "/invite <i>дней</i> <i>штук</i> — код-приглашение (по умолч. 30 дней, 1 активация)\n"
+    "/users — все пользователи\n"
+    "/extend <i>id</i> <i>дней</i> — продлить вручную\n"
+    "/revoke <i>id</i> — отключить и забрать ключ\n"
+    "/setpay <i>телефон</i> <i>банк</i> <i>имя</i> — реквизиты СБП\n"
+    "/setprice <i>1 мес</i> <i>3 мес</i> — цены в рублях\n"
+    "/say <i>текст</i> — сообщение всем с активной подпиской"
+)
+
+
+def admin(chat, cmd, args):
+    if cmd == "/admin":
+        sp = kv("sbp_phone")
+        p1, p3 = prices()
+        send(chat, ADMIN_HELP + f"\n\nСБП: {esc(sp) if sp else '❗️не настроено'} · цены: {p1} / {p3} ₽")
+    elif cmd == "/invite":
+        days = int(args[0]) if args and args[0].isdigit() else 30
+        uses = int(args[1]) if len(args) > 1 and args[1].isdigit() else 1
+        code = "EVM" + secrets.token_hex(3).upper()
+        with lock:
+            db.execute("INSERT INTO codes VALUES (?,?,?,?)", (code, days, uses, int(time.time())))
+            db.commit()
+        send(chat, f"🎟 Код: <code>{code}</code>\n{days} дн. · активаций: {uses}\n\n"
+                   f"Готовая ссылка для друга:\nhttps://t.me/{bot_username()}?start={code}")
+    elif cmd == "/users":
+        with lock:
+            rows = db.execute("SELECT * FROM users ORDER BY expires DESC").fetchall()
+        lines = []
+        for r in rows:
+            st = ("🟢 " + ("∞" if r["expires"] >= FOREVER else f"{days_left(r['expires'])} дн.")) if active(r) else "⚪️ нет"
+            lines.append(f"{st} · {esc(r['name'])}{' @' + r['username'] if r['username'] else ''} · <code>{r['id']}</code>")
+        send(chat, "👥 <b>Пользователи</b>\n\n" + ("\n".join(lines) or "пока никого"))
+    elif cmd == "/extend" and len(args) >= 2 and args[0].isdigit():
+        if not user(int(args[0])):
+            return send(chat, "Нет такого пользователя")
+        u = extend(int(args[0]), int(args[1]))
+        send(chat, f"✅ {esc(u['name'])}: до {fmt_date(u['expires'])}")
+        send(u["id"], f"🎁 Подписка продлена до <b>{fmt_date(u['expires'])}</b>", main_kb(u))
+        set_menu(u)
+    elif cmd == "/revoke" and args and args[0].isdigit():
+        uid = int(args[0])
+        if uid == owner_id():
+            return send(chat, "Себя отключить нельзя 🙂")
+        with lock:
+            db.execute("UPDATE users SET expires=0, uuid=NULL WHERE id=?", (uid,))
+            db.commit()
+        sync_xray()
+        u = user(uid)
+        if u:
+            set_menu(u)
+        send(chat, "🚫 Доступ отключён, ключ удалён")
+    elif cmd == "/setpay" and len(args) >= 2:
+        set_kv("sbp_phone", args[0])
+        set_kv("sbp_bank", args[1])
+        set_kv("sbp_name", " ".join(args[2:]))
+        send(chat, f"✅ СБП: {esc(args[0])}, {esc(args[1])}, {esc(' '.join(args[2:]))}")
+    elif cmd == "/setprice" and len(args) >= 2 and args[0].isdigit() and args[1].isdigit():
+        set_kv("price1", args[0])
+        set_kv("price3", args[1])
+        send(chat, f"✅ Цены: 1 мес — {args[0]} ₽, 3 мес — {args[1]} ₽")
+    elif cmd == "/say" and args:
+        text = " ".join(args)
+        with lock:
+            rows = db.execute("SELECT id FROM users WHERE expires>?", (int(time.time()),)).fetchall()
+        for r in rows:
+            if r["id"] != chat:
+                send(r["id"], "📣 " + esc(text))
+                time.sleep(0.05)
+        send(chat, f"Отправлено: {len(rows) - 1}")
+    else:
+        send(chat, ADMIN_HELP)
+    return None
+
+
+# ───────────────────────── обработка апдейтов ─────────────────────────
+def on_message(m):
+    chat = m["chat"]["id"]
+    if m["chat"].get("type") != "private":
+        return
+    u = upsert_user(m["from"])
+    text = (m.get("text") or "").strip()
+    parts = text.split()
+    cmd = parts[0].split("@")[0].lower() if parts and parts[0].startswith("/") else ""
+    args = parts[1:]
+
+    if cmd == "/claim":
+        if owner_id() is None and CLAIM_CODE and args and args[0] == CLAIM_CODE:
+            set_kv("owner", chat)
+            u = extend(chat, None)
+            send(chat, "👑 Готово, вы — владелец. Ваш доступ бессрочный.\n\n"
+                       "Дальше: задайте реквизиты СБП и цены, затем выдайте друзьям коды.\n\n" + ADMIN_HELP)
+            welcome(u)
+        else:
+            send(chat, "Неверный код.")
+        return
+
+    if chat == owner_id() and cmd and cmd not in ("/start", "/key", "/pay", "/help"):
+        admin(chat, cmd, args)
+        return
+
+    if cmd == "/start":
+        arg = args[0] if args else ""
+        if arg == "pay" and active(u):
+            return pay_menu(chat)
+        if arg and arg not in ("pay", "help") and not active(u):
+            if try_code(u, arg):
+                return
+            send(chat, "❌ Код не подошёл или уже использован.")
+        if active(u):
+            welcome(u)
+        else:
+            ask_code(chat)
+        return
+
+    if not active(u):
+        if text and not text.startswith("/") and try_code(u, text):
+            return
+        if text and not text.startswith("/"):
+            send(chat, "❌ Код не подошёл или уже использован.")
+        ask_code(chat)
+        set_menu(u)
+        return
+
+    if cmd == "/key":
+        send(chat, f"🔑 Ваш ключ (вставьте в Evermore VPN → «Ссылка»):\n\n<code>{esc(vpn_link(u['uuid']))}</code>")
+    elif cmd == "/pay":
+        pay_menu(chat)
+    else:
+        send(chat, "Извините, я не совсем понял ваш запрос 😔\n\nНапишите в поддержку — обязательно поможем",
+             [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
+
+
+def on_callback(q):
+    tg("answerCallbackQuery", callback_query_id=q["id"])
+    chat = q["from"]["id"]
+    msg_id = q["message"]["message_id"]
+    data = q.get("data", "")
+    u = upsert_user(q["from"])
+    if data == "pay":
+        pay_menu(chat)
+    elif data.startswith("plan:"):
+        pay_plan(u, int(data[5:]), msg_id)
+    elif data.startswith("paid:"):
+        pay_done(u, int(data[5:]), msg_id)
+    elif data.startswith("cancel:"):
+        with lock:
+            db.execute("UPDATE pays SET status='cancel' WHERE id=? AND uid=? AND status='new'", (int(data[7:]), chat))
+            db.commit()
+        edit(chat, msg_id, "Оплата отменена.")
+    elif data[:3] in ("ok:", "no:") and chat == owner_id():
+        pay_decide(int(data[3:]), data.startswith("ok:"), msg_id)
+
+
+# ───────────────────────── фон: сроки ─────────────────────────
+def housekeeping():
+    while True:
+        try:
+            now = time.time()
+            with lock:
+                rows = db.execute("SELECT * FROM users WHERE expires>0 AND expires<?", (int(now + 3 * 86400),)).fetchall()
+            for u in rows:
+                left = u["expires"] - now
+                if left <= 0 and u["warned"] < 3:
+                    send(u["id"], "⌛️ Подписка закончилась. Продлите, чтобы VPN снова заработал.",
+                         [[{"text": "💳 Продлить подписку", "callback_data": "pay"}]])
+                    set_menu(u)
+                    lvl = 3
+                elif 0 < left <= 86400 and u["warned"] < 2:
+                    send(u["id"], "⏰ Подписка закончится <b>завтра</b>.",
+                         [[{"text": "💳 Продлить подписку", "callback_data": "pay"}]])
+                    lvl = 2
+                elif 86400 < left <= 3 * 86400 and u["warned"] < 1:
+                    send(u["id"], f"⏰ Подписка закончится через {days_left(u['expires'])} дн. ({fmt_date(u['expires'])}).",
+                         [[{"text": "💳 Продлить подписку", "callback_data": "pay"}]])
+                    lvl = 1
+                else:
+                    continue
+                with lock:
+                    db.execute("UPDATE users SET warned=? WHERE id=?", (lvl, u["id"]))
+                    db.commit()
+            sync_xray()
+        except Exception as e:
+            print(f"[house] {e}", flush=True)
+        time.sleep(300)
+
+
+def main():
+    print(f"Evermore bot @{bot_username()} запущен", flush=True)
+    tg("setMyCommands", commands=[
+        {"command": "start", "description": "Главное меню"},
+        {"command": "key", "description": "Мой ключ"},
+        {"command": "pay", "description": "Продлить подписку"},
+    ])
+    sync_xray()
+    threading.Thread(target=housekeeping, daemon=True).start()
+    offset = 0
+    while True:
+        ups = tg("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query"])
+        if ups is None:
+            time.sleep(3)
+            continue
+        for up in ups:
+            offset = up["update_id"] + 1
+            try:
+                if "message" in up:
+                    on_message(up["message"])
+                elif "callback_query" in up:
+                    on_callback(up["callback_query"])
+            except Exception as e:
+                print(f"[update] {e!r}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

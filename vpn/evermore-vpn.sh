@@ -331,6 +331,11 @@ ss_write_config() {
   SSKEY="$(cat "$DIR/ss.key")" WSPATH="$(cat "$DIR/ws.path" 2>/dev/null)" VUUID="$(cat "$DIR/vless.uuid" 2>/dev/null)" python3 - "$DIR/xray.json" <<'PY'
 import json, os, sys
 key = os.environ["SSKEY"]; path = os.environ.get("WSPATH", "")
+# Личные ключи друзей, которые выдаёт бот (/etc/evermore/clients.json)
+try:
+    extra = [u for u in json.load(open("/etc/evermore/clients.json")) if isinstance(u, str)]
+except Exception:
+    extra = []
 inb = [{
     "listen": "0.0.0.0", "port": 8388, "protocol": "shadowsocks",
     "settings": {"method": "2022-blake3-aes-128-gcm", "password": key, "network": "tcp,udp"}}]
@@ -338,7 +343,7 @@ if path and os.environ.get("VUUID"):
     # VMess внутри обычного веб-соединения (HTTP → WebSocket), с поддержкой mux.
     inb.append({
         "listen": "0.0.0.0", "port": 8080, "protocol": "vmess",
-        "settings": {"clients": [{"id": os.environ["VUUID"]}]},
+        "settings": {"clients": [{"id": u} for u in [os.environ["VUUID"]] + extra]},
         "streamSettings": {"network": "ws", "wsSettings": {"path": path}}})
 c = {
   "log": {"loglevel": "warning"},
@@ -355,6 +360,59 @@ PY
     -v "$DIR/xray.json:/etc/xray/config.json:ro" \
     -p 8388:8388 -p 8388:8388/udp -p 443:8388 -p 443:8388/udp $extra \
     "$XRAY_IMG" run -c /etc/xray/config.json >/dev/null
+}
+
+cmd_reload() {
+  need_root
+  [ -f "$DIR/ss.key" ] || die "Сервер ещё не настроен"
+  ss_write_config
+  echo "ok"
+}
+
+cmd_bot() {
+  need_root
+  [ -f "$DIR/ws.path" ] || die "Сначала: evermore-vpn ws"
+  banner
+  local token="${1:-}"
+  if [ -z "$token" ]; then
+    printf '%sВставь токен бота от @BotFather и нажми Enter:%s ' "$B" "$R"
+    read -r token </dev/tty
+  fi
+  [ -n "$token" ] || die "Токен пустой"
+  mkdir -p /opt/evermore-bot
+  curl -fsSL "https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/main/vpn/bot/bot.py" -o /opt/evermore-bot/bot.py \
+    || die "Не удалось скачать бота"
+  local claim; claim=$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  [ -f "$DIR/bot.env" ] && grep -q "^BOT_TOKEN=$token$" "$DIR/bot.env" || {
+    echo "BOT_TOKEN=$token" >"$DIR/bot.env"
+    echo "CLAIM_CODE=$claim" >>"$DIR/bot.env"
+  }
+  chmod 600 "$DIR/bot.env"
+  cat >/etc/systemd/system/evermore-bot.service <<UNIT
+[Unit]
+Description=Evermore VPN Telegram bot
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=$DIR/bot.env
+ExecStart=/usr/bin/python3 /opt/evermore-bot/bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now evermore-bot >/dev/null 2>&1
+  systemctl restart evermore-bot
+  sleep 2
+  systemctl is-active --quiet evermore-bot || die "Бот не запустился: journalctl -u evermore-bot -n 30"
+  claim=$(grep '^CLAIM_CODE=' "$DIR/bot.env" | cut -d= -f2)
+  echo
+  printf '%s%sБот запущен!%s\n' "$B" "$G1" "$R"
+  printf 'Открой своего бота в Telegram и отправь ему:  %s/claim %s%s\n' "$B" "$claim" "$R"
+  echo "После этого ты — владелец, и бот сам подскажет, что делать дальше."
 }
 
 cmd_ws() {
@@ -506,6 +564,8 @@ case "${1:-}" in
   plain)     cmd_plain;;
   slim)      cmd_slim;;
   ws)        cmd_ws;;
+  reload)    cmd_reload;;
+  bot)       shift; cmd_bot "$@";;
   status)    cmd_status;;
   relay)     shift; cmd_relay "$@";;
   uninstall) cmd_uninstall;;

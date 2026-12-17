@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Evermore VPN</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --blue:#4C7BF4;--violet:#7A5AF0;--good:#1F9D68;--bad:#E0485F;
+  --bg1:#F7F9FF;--bg2:#E3E9F8;--text:#1A2030;--dim:#6B7489;
+  --card:rgba(255,255,255,.72);--rim:rgba(255,255,255,.95);--ring:rgba(76,123,244,.16);
+  --chip:rgba(76,123,244,.10);--shadow:0 10px 30px rgba(60,80,140,.14);
+}
+.dark{
+  --blue:#7C9DFF;--violet:#9A7BFF;--good:#3DD68C;--bad:#FF6B80;
+  --bg1:#141826;--bg2:#07090F;--text:#E9EDF5;--dim:#98A2B8;
+  --card:rgba(38,46,66,.62);--rim:rgba(255,255,255,.10);--ring:rgba(124,157,255,.14);
+  --chip:rgba(124,157,255,.12);--shadow:0 10px 30px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Google Sans","Roboto",system-ui,sans-serif;color:var(--text);
+  background:radial-gradient(120% 70% at 15% 0%,rgba(122,90,240,.22),transparent 60%),
+             radial-gradient(110% 60% at 100% 70%,rgba(76,123,244,.22),transparent 60%),
+             linear-gradient(180deg,var(--bg1),var(--bg2));
+  background-attachment:fixed;overflow:hidden}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+.view{flex:1;overflow-y:auto;padding:24px 20px 120px;display:none;flex-direction:column;animation:fade .35s ease}
+.view.on{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h1{font-size:30px;margin:6px 0 8px;text-align:center;letter-spacing:-.5px}
+.sub{color:var(--dim);text-align:center;font-size:15px;line-height:1.4;margin:0 0 6px}
+.stage{position:relative;flex:1;min-height:300px;display:flex;align-items:center;justify-content:center}
+.rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.rings i{position:absolute;border-radius:50%;border:1px solid var(--ring)}
+.rings i:nth-child(1){width:150px;height:150px}
+.rings i:nth-child(2){width:250px;height:250px}
+.rings i:nth-child(3){width:360px;height:360px}
+.rings i:nth-child(4){width:480px;height:480px}
+.pulse{position:absolute;width:150px;height:150px;border-radius:50%;border:2px solid var(--blue);opacity:0;animation:pulse 3s ease-out infinite}
+.pulse.b{animation-delay:1.5s}
+@keyframes pulse{0%{transform:scale(1);opacity:.45}100%{transform:scale(3.1);opacity:0}}
+.orb{position:relative;width:132px;height:132px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(135deg,var(--blue),var(--violet));box-shadow:0 18px 50px rgba(76,123,244,.45),inset 0 2px 0 rgba(255,255,255,.35)}
+.orb.off{background:var(--card);box-shadow:var(--shadow);border:1px solid var(--rim)}
+.orb svg{width:58px;height:58px}
+.info{display:flex;align-items:flex-end;justify-content:space-between;margin:4px 4px 16px}
+.info b{font-size:26px;letter-spacing:-.4px;display:block}
+.info span{color:var(--good);font-size:15px}
+.info span.bad{color:var(--bad)}
+.pill{padding:10px 16px;border-radius:999px;border:1px solid var(--rim);background:var(--card);font-size:14px;color:var(--dim);backdrop-filter:blur(14px)}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:24px;padding:19px 22px;
+  font-family:inherit;font-weight:600;font-size:17px;line-height:1;color:#fff;background:linear-gradient(135deg,var(--blue),var(--violet));
+  box-shadow:0 10px 24px rgba(76,123,244,.35);margin-top:10px;cursor:pointer;transition:transform .12s}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:var(--card);color:var(--text);box-shadow:var(--shadow);border:1px solid var(--rim);backdrop-filter:blur(14px)}
+.btn .sp{margin-left:auto;opacity:.8;font-weight:500}
+.btn svg{width:22px;height:22px;flex:none}
+.card{background:var(--card);border:1px solid var(--rim);border-radius:28px;padding:22px;box-shadow:var(--shadow);backdrop-filter:blur(16px);margin-bottom:12px}
+.card h2{margin:12px 0 6px;font-size:22px;letter-spacing:-.3px}
+.card p{margin:0;color:var(--dim);line-height:1.45}
+.ico{width:56px;height:56px;border-radius:18px;background:var(--chip);display:flex;align-items:center;justify-content:center;color:var(--blue)}
+.ico svg{width:28px;height:28px}
+.row{display:flex;align-items:center;gap:14px;padding:14px;border-radius:22px;background:var(--card);border:1px solid var(--rim);margin-bottom:10px;backdrop-filter:blur(14px);cursor:pointer}
+.row .ico{width:46px;height:46px;border-radius:15px}
+.row b{display:block;font-size:16px}
+.row small{color:var(--dim);font-size:13.5px}
+.key{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--rim);border-radius:22px;padding:12px 12px 12px 18px;box-shadow:var(--shadow)}
+.key div{flex:1;min-width:0}
+.key code{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,monospace}
+.key small{color:var(--dim)}
+.key button{flex:none;width:52px;height:52px;border-radius:16px;border:0;background:var(--chip);color:var(--blue);cursor:pointer}
+.key button svg{width:24px;height:24px}
+.faq{border-radius:20px;background:var(--card);border:1px solid var(--rim);margin-bottom:10px;overflow:hidden}
+.faq summary{list-style:none;padding:16px 18px;font-weight:600;cursor:pointer;display:flex;justify-content:space-between}
+.faq summary::after{content:"+";color:var(--blue);font-size:20px;line-height:1}
+.faq[open] summary::after{content:"–"}
+.faq p{margin:0;padding:0 18px 16px;color:var(--dim);line-height:1.45}
+.steps{display:flex;gap:6px;justify-content:center;margin-bottom:6px}
+.steps i{width:26px;height:5px;border-radius:9px;background:var(--ring)}
+.steps i.on{background:linear-gradient(90deg,var(--blue),var(--violet))}
+.arc{position:absolute;width:150px;height:150px;border-radius:50%;border:3px solid transparent;border-top-color:var(--blue);border-right-color:var(--violet);animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+nav{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;padding:7px;border-radius:30px;
+  background:var(--card);border:1px solid var(--rim);box-shadow:var(--shadow);backdrop-filter:blur(20px)}
+nav button{flex:1;height:54px;border:0;border-radius:24px;background:transparent;color:var(--dim);cursor:pointer;transition:all .2s}
+nav button svg{width:25px;height:25px}
+nav button.on{background:linear-gradient(135deg,var(--blue),var(--violet));color:#fff;box-shadow:0 6px 16px rgba(76,123,244,.4)}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg1);padding:11px 18px;border-radius:999px;font-size:14px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.conf{position:absolute;width:8px;height:12px;border-radius:2px;top:-10px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- Главная -->
+<section class="view on" id="v-home">
+  <div class="stage">
+    <div class="rings"><i></i><i></i><i></i><i></i></div>
+    <div class="pulse" id="p1"></div><div class="pulse b" id="p2"></div>
+    <div class="orb" id="orb"></div>
+  </div>
+  <div class="info">
+    <div><b id="until">—</b><span id="state">…</span></div>
+    <div class="pill" id="hello">Evermore</div>
+  </div>
+  <button class="btn" onclick="pay()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Продлить подписку<span class="sp" id="price"></span></button>
+  <button class="btn ghost" onclick="go('setup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 16l-4 4M15 9l3-3M10 7l7 7-3 3a3 3 0 01-4 0l-3-3a3 3 0 010-4z"/></svg>Установка и настройка</button>
+</section>
+
+<!-- Установка -->
+<section class="view" id="v-setup">
+  <div class="steps" id="dots"><i></i><i></i><i></i></div>
+  <h1 id="s-title"></h1>
+  <p class="sub" id="s-sub"></p>
+  <div class="stage" id="s-stage">
+    <div class="rings"><i></i><i></i><i></i><i></i></div>
+    <div class="arc" id="s-arc"></div>
+    <div class="orb off" id="s-icon"></div>
+  </div>
+  <button class="btn" id="s-main"></button>
+  <button class="btn ghost" id="s-next"></button>
+</section>
+
+<!-- Ключ -->
+<section class="view" id="v-key">
+  <div class="card">
+    <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
+    <h2>Ваш личный ключ</h2>
+    <p>Он только ваш — не передавайте его другим. Вставьте его в Evermore VPN кнопкой «Ссылка».</p>
+  </div>
+  <div class="row" onclick="openApk()"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><div><b>Android</b><small>Evermore VPN — скачать APK</small></div></div>
+  <div class="row" onclick="toast('Пока есть только версия для Android')"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>Другие устройства</b><small>Скоро</small></div></div>
+  <div style="flex:1"></div>
+  <div class="key"><div><code id="k-link"></code><small>Ваша ссылка-ключ</small></div><button onclick="copyKey()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="3"/><path d="M5 15V5a2 2 0 012-2h10"/></svg></button></div>
+</section>
+
+<!-- Поддержка -->
+<section class="view" id="v-help">
+  <div class="card">
+    <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg></div>
+    <h2>Поддержка</h2>
+    <p>Ответы на частые вопросы — или напишите напрямую, поможем.</p>
+  </div>
+  <details class="faq"><summary>VPN включён, но ничего не грузит</summary><p>Выключите и включите VPN кнопкой в приложении. Если не помогло — откройте «Журнал» в Evermore VPN, нажмите копирование и пришлите текст в поддержку.</p></details>
+  <details class="faq"><summary>Где взять ключ?</summary><p>Вкладка «Ключ» внизу — там ваша ссылка и кнопка копирования. Или отправьте боту команду /key.</p></details>
+  <details class="faq"><summary>Как продлить подписку?</summary><p>На главной нажмите «Продлить подписку» — бот покажет реквизиты СБП. После перевода нажмите «Я оплатил», и подписка продлится после проверки.</p></details>
+  <details class="faq"><summary>Работает ли на iPhone?</summary><p>Пока только Android — приложение Evermore VPN.</p></details>
+  <button class="btn" onclick="support()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg>Написать в поддержку</button>
+</section>
+
+<nav>
+  <button class="on" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg></button>
+  <button data-v="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
+  <button data-v="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.4a7 7 0 0111.6 0"/></svg></button>
+  <button data-v="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg></button>
+</nav>
+<div class="toast" id="toast"></div>
+</div>
+
+<script>
+const tg = window.Telegram ? Telegram.WebApp : null;
+// Данные пользователя приходят в #хэше ссылки — на сервер они не отправляются.
+let D = {};
+try {
+  const h = new URLSearchParams(location.hash.slice(1)).get('d') || '';
+  const b = h.replace(/-/g,'+').replace(/_/g,'/');
+  D = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
+} catch (e) { D = {}; }
+
+if (tg) { tg.ready(); tg.expand(); }
+const dark = tg ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+document.documentElement.classList.toggle('dark', dark);
+document.body.classList.toggle('dark', dark);
+if (tg && tg.setHeaderColor) { try { tg.setHeaderColor(dark ? '#141826' : '#F7F9FF'); tg.setBackgroundColor(dark ? '#07090F' : '#E3E9F8'); } catch(e){} }
+
+const $ = id => document.getElementById(id);
+const haptic = t => { try { tg.HapticFeedback.impactOccurred(t || 'light'); } catch(e){} };
+
+// пиксельная «E» со щитом — как иконка приложения
+const E = (fill) => {
+  const px = [[0,0],[1,0],[2,0],[3,0],[4,0],[0,1],[0,2],[0,3],[1,3],[2,3],[3,3],[0,4],[0,5],[0,6],[1,6],[2,6],[3,6],[4,6]];
+  const sh = [[0,0,6],[0,1,6],[0,2,6],[0,3,6],[1,4,4],[1,5,4],[2,6,2]];
+  let s = '<svg viewBox="0 0 40 40">';
+  px.forEach(([x,y]) => s += `<rect x="${5+x*4}" y="${6+y*4}" width="4" height="4" fill="${fill}"/>`);
+  sh.forEach(([x,y,w]) => s += `<rect x="${26+x*1.5}" y="${18+y*1.5}" width="${w*1.5}" height="1.5" fill="${fill}"/>`);
+  return s + '</svg>';
+};
+
+const months = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+function render() {
+  const now = Date.now() / 1000, on = D.e && D.e > now, forever = D.e >= 4102444800;
+  $('orb').innerHTML = E(on ? '#fff' : 'var(--blue)');
+  $('orb').classList.toggle('off', !on);
+  $('p1').style.display = $('p2').style.display = on ? '' : 'none';
+  if (forever) $('until').textContent = 'Бессрочно';
+  else if (D.e) { const d = new Date(D.e * 1000); $('until').textContent = `до ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`; }
+  else $('until').textContent = 'Нет подписки';
+  const left = Math.max(0, Math.ceil((D.e - now) / 86400));
+  $('state').textContent = on ? (forever ? 'активна' : `активна · осталось ${left} дн.`) : 'подписка закончилась';
+  $('state').classList.toggle('bad', !on);
+  $('hello').textContent = D.n ? ('👋 ' + D.n.split(' ')[0]) : 'Evermore';
+  $('price').textContent = D.p ? `от ${D.p} ₽` : '';
+  $('k-link').textContent = D.l || 'ключа пока нет';
+}
+
+function go(v) {
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'setup') step(0);
+  haptic();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1800); }
+function open(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
+function openApk() { if (D.a) open(D.a); }
+function support() { if (D.s) { tg ? tg.openTelegramLink(D.s) : open(D.s); } }
+function pay() { haptic('medium'); if (D.b) { const u = `https://t.me/${D.b}?start=pay`; if (tg) { tg.openTelegramLink(u); tg.close(); } else open(u); } }
+function copyKey() {
+  if (!D.l) return;
+  const done = () => { toast('Ключ скопирован'); haptic('medium'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(D.l).then(done, fallback); else fallback();
+  function fallback() { const t = document.createElement('textarea'); t.value = D.l; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); }
+}
+
+const ICON = {
+  dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:56px;height:56px"><path d="M7 17a4 4 0 01-.8-7.9A6 6 0 0117.7 8 4.5 4.5 0 0117 17"/><path d="M12 12v9M8.5 17.5L12 21l3.5-3.5"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:56px;height:56px"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:60px;height:60px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+};
+const STEPS = [
+  { t: 'Приложение', s: 'Установите Evermore VPN<br>и вернитесь к этому экрану', i: ICON.dl,
+    main: ['Установить приложение', () => openApk()], next: 'Следующий шаг →' },
+  { t: 'Ключ', s: 'Скопируйте ключ, откройте Evermore VPN<br>и нажмите «Ссылка»', i: ICON.key,
+    main: ['Скопировать ключ', () => copyKey()], next: 'Следующий шаг →' },
+  { t: 'Готово!', s: 'Нажмите на круглую кнопку<br>включения в Evermore VPN', i: ICON.ok,
+    main: ['Завершить настройку', () => go('home')], next: null },
+];
+let cur = 0;
+function step(n) {
+  cur = n; const st = STEPS[n];
+  $('s-title').textContent = st.t; $('s-sub').innerHTML = st.s;
+  $('s-icon').innerHTML = st.i; $('s-icon').style.color = n === 2 ? 'var(--good)' : 'var(--blue)';
+  $('s-arc').style.display = n === 2 ? 'none' : '';
+  $('s-main').textContent = st.main[0]; $('s-main').onclick = st.main[1];
+  $('s-next').style.display = st.next ? '' : 'none';
+  if (st.next) { $('s-next').textContent = st.next; $('s-next').onclick = () => { haptic(); step(n + 1); }; }
+  document.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('on', i <= n));
+  if (n === 2) confetti();
+}
+function confetti() {
+  const stage = $('s-stage'), cols = ['#4C7BF4','#7A5AF0','#3DD68C','#F0B43C','#FF6B80','#5AA8E8'];
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement('i'); c.className = 'conf';
+    c.style.left = Math.random() * 100 + '%'; c.style.background = cols[i % cols.length];
+    c.style.animationDuration = (1.8 + Math.random() * 1.8) + 's'; c.style.animationDelay = Math.random() * .6 + 's';
+    stage.appendChild(c); setTimeout(() => c.remove(), 4200);
+  }
+  try { tg.HapticFeedback.notificationOccurred('success'); } catch(e){}
+}
+render();
+</script>
+</body>
+</html>
