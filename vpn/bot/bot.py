@@ -324,9 +324,46 @@ def try_code(u, code):
 
 
 # ───────────────────────── оплата ─────────────────────────
+BANK_KEYS = ["Получатель", "Номер счета", "БИК", "Банк-получатель", "Корр. счет", "Назначение платежа", "ИНН", "КПП"]
+
+
+def parse_bank(text):
+    """Реквизиты в формате «Ключ:» и значение на этой же или следующей строке."""
+    out, key = {}, None
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.lower().startswith("реквизиты"):
+            continue
+        k, sep, v = line.partition(":")
+        if sep and k.strip() in BANK_KEYS:
+            key = k.strip()
+            if v.strip():
+                out[key] = v.strip()
+                key = None
+        elif key:
+            out[key] = (out.get(key, "") + " " + line).strip()
+    return out
+
+
+def bank():
+    try:
+        return json.loads(kv("bank", "") or "{}")
+    except Exception:
+        return {}
+
+
+def kop(pid):
+    """Копейки делают сумму каждого платежа уникальной — по ней платёж легко найти в выписке."""
+    return 10 + pid % 90
+
+
+def money(amount, pid):
+    return f"{amount},{kop(pid):02d} ₽"
+
+
 def pay_menu(chat, msg_id=None):
     p1, p3 = prices()
-    if not kv("sbp_phone"):
+    if not kv("sbp_phone") and not bank():
         text = "💳 Оплата пока не настроена. Напишите владельцу — продлит вручную."
         kb = [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]]
     else:
@@ -347,15 +384,21 @@ def pay_plan(u, months, msg_id):
                          (u["id"], months, amount, "new", int(time.time())))
         db.commit()
         pid = cur.lastrowid
-    text = (
-        f"💳 <b>Оплата по СБП</b>\n\n"
-        f"Сумма: <b>{amount} ₽</b> ({months} мес.)\n"
-        f"Телефон: <code>{esc(kv('sbp_phone'))}</code>\n"
-        f"Банк: <b>{esc(kv('sbp_bank', ''))}</b>\n"
-        f"Получатель: {esc(kv('sbp_name', ''))}\n\n"
-        f"В комментарии к переводу укажите: <code>EVM-{pid}</code>\n\n"
-        "После перевода нажмите «Я оплатил» — подписка продлится, как только владелец подтвердит платёж."
-    )
+    b = bank()
+    sum_ = money(amount, pid)
+    text = f"💳 <b>Оплата подписки</b> · {months} мес.\n\nСумма: <b>{sum_}</b>\n" \
+           "<i>Переведите именно эту сумму, с копейками — так мы найдём ваш платёж.</i>\n"
+    if b:
+        text += "\n🏦 <b>Перевод по реквизитам</b>\n"
+        for k in BANK_KEYS:
+            if b.get(k):
+                text += f"{esc(k)}: <code>{esc(b[k])}</code>\n"
+    if kv("sbp_phone"):
+        text += (f"\n⚡️ <b>{'Или по СБП' if b else 'Перевод по СБП'}</b>\n"
+                 f"Телефон: <code>{esc(kv('sbp_phone'))}</code>\n"
+                 f"Банк: {esc(kv('sbp_bank', ''))} · {esc(kv('sbp_name', ''))}\n")
+    text += "\nНажмите на строку, чтобы скопировать. После перевода нажмите «Я оплатил» — " \
+            "подписка продлится, как только мы увидим платёж."
     edit(u["id"], msg_id, text, [[{"text": "✅ Я оплатил", "callback_data": f"paid:{pid}"}],
                                   [{"text": "Отмена", "callback_data": f"cancel:{pid}"}]])
 
@@ -367,12 +410,12 @@ def pay_done(u, pid, msg_id):
             return
         db.execute("UPDATE pays SET status='pending' WHERE id=?", (pid,))
         db.commit()
-    edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {p['amount']} ₽ отправлен на проверку.\n"
+    edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {money(p['amount'], pid)} отправлен на проверку.\n"
                           "Как только владелец подтвердит — придёт сообщение.")
     if True:
         notify_admins(f"💰 <b>Платёж EVM-{pid}</b>\n{esc(u['name'])}"
                 f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)\n"
-                f"Сумма: <b>{p['amount']} ₽</b> за {p['months']} мес.\n\nДеньги пришли?",
+                f"Сумма: <b>{money(p['amount'], pid)}</b> за {p['months']} мес.\n\nДеньги пришли?",
              [[{"text": "✅ Подтвердить", "callback_data": f"ok:{pid}"},
                {"text": "❌ Отклонить", "callback_data": f"no:{pid}"}]])
 
@@ -405,17 +448,20 @@ ADMIN_HELP = (
     "/extend <i>id</i> <i>дней</i> — продлить вручную\n"
     "/revoke <i>id</i> — отключить и забрать ключ\n"
     "/setpay <i>телефон</i> <i>банк</i> <i>имя</i> — реквизиты СБП\n"
+    "/setbank — реквизиты счёта (с новой строки вставьте блок «Реквизиты для пополнения счета»)\n"
+    "/delbank, /delpay — убрать счёт / СБП\n"
     "/setprice <i>1 мес</i> <i>3 мес</i> — цены в рублях\n"
     "/say <i>текст</i> — сообщение всем с активной подпиской\n"
     "/addadmin <i>id</i>, /deladmin <i>id</i> — соавторы (только владелец)"
 )
 
 
-def admin(chat, cmd, args):
+def admin(chat, cmd, args, raw_text=""):
     if cmd == "/admin":
         sp = kv("sbp_phone")
         p1, p3 = prices()
-        send(chat, ADMIN_HELP + f"\n\nСБП: {esc(sp) if sp else '❗️не настроено'} · цены: {p1} / {p3} ₽")
+        acc = bank().get("Номер счета")
+        send(chat, ADMIN_HELP + f"\n\nСчёт: {('…' + acc[-4:]) if acc else 'нет'} · СБП: {esc(sp) if sp else 'нет'} · цены: {p1} / {p3} ₽")
     elif cmd == "/invite":
         days = int(args[0]) if args and args[0].isdigit() else 30
         uses = int(args[1]) if len(args) > 1 and args[1].isdigit() else 1
@@ -457,6 +503,18 @@ def admin(chat, cmd, args):
         set_kv("sbp_bank", args[1])
         set_kv("sbp_name", " ".join(args[2:]))
         send(chat, f"✅ СБП: {esc(args[0])}, {esc(args[1])}, {esc(' '.join(args[2:]))}")
+    elif cmd == "/setbank":
+        b = parse_bank(raw_text.split(None, 1)[1] if len(raw_text.split(None, 1)) > 1 else "")
+        if not b.get("Номер счета") or not b.get("БИК"):
+            return send(chat, "Не нашёл номер счёта и БИК. Отправьте /setbank и с новой строки весь блок реквизитов.")
+        set_kv("bank", json.dumps(b, ensure_ascii=False))
+        send(chat, "✅ Реквизиты сохранены:\n\n" + "\n".join(f"{esc(k)}: <code>{esc(v)}</code>" for k, v in b.items()))
+    elif cmd == "/delbank":
+        set_kv("bank", "")
+        send(chat, "Реквизиты счёта убраны")
+    elif cmd == "/delpay":
+        set_kv("sbp_phone", "")
+        send(chat, "СБП убран")
     elif cmd == "/setprice" and len(args) >= 2 and args[0].isdigit() and args[1].isdigit():
         set_kv("price1", args[0])
         set_kv("price3", args[1])
@@ -511,7 +569,7 @@ def on_message(m):
         return
 
     if is_admin(chat) and cmd and cmd not in ("/start", "/key", "/pay", "/help"):
-        admin(chat, cmd, args)
+        admin(chat, cmd, args, text)
         return
 
     if cmd == "/start":
