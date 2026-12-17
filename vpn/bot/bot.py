@@ -442,9 +442,13 @@ def kassa_loop():
         time.sleep(15)
 
 
+def manual_on():
+    return bool(kv("sbp_phone") or kv("card") or bank())
+
+
 def pay_menu(chat, msg_id=None):
     p1, p3 = prices()
-    if not kassa_on() and not kv("sbp_phone") and not bank():
+    if not kassa_on() and not manual_on():
         text = "💳 Оплата пока не настроена. Напишите владельцу — продлит вручную."
         kb = [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]]
     else:
@@ -477,22 +481,29 @@ def pay_plan(u, months, msg_id):
                         "После оплаты подписка продлится автоматически в течение минуты.",
                         [[{"text": f"⚡️ Оплатить {amount} ₽ по СБП", "url": url}],
                          [{"text": "Отмена", "callback_data": f"cancel:{pid}"}]])
-        if not bank() and not kv("sbp_phone"):
+        if not manual_on():
             return edit(u["id"], msg_id, "Не удалось создать платёж. Попробуйте через минуту или напишите в поддержку.",
                         [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
     b = bank()
     sum_ = money(amount, pid)
     text = f"💳 <b>Оплата подписки</b> · {months} мес.\n\nСумма: <b>{sum_}</b>\n" \
            "<i>Переведите именно эту сумму, с копейками — так мы найдём ваш платёж.</i>\n"
-    if b:
-        text += "\n🏦 <b>Перевод по реквизитам</b>\n"
-        for k in BANK_KEYS:
-            if b.get(k):
-                text += f"{esc(k)}: <code>{esc(b[k])}</code>\n"
+    ways = []
     if kv("sbp_phone"):
-        text += (f"\n⚡️ <b>{'Или по СБП' if b else 'Перевод по СБП'}</b>\n"
-                 f"Телефон: <code>{esc(kv('sbp_phone'))}</code>\n"
-                 f"Банк: {esc(kv('sbp_bank', ''))} · {esc(kv('sbp_name', ''))}\n")
+        ways.append(f"⚡️ <b>По СБП</b> (по номеру телефона)\n"
+                    f"Телефон: <code>{esc(kv('sbp_phone'))}</code>\n"
+                    f"Банк: {esc(kv('sbp_bank', ''))} · {esc(kv('sbp_name', ''))}")
+    if kv("card"):
+        ways.append(f"💳 <b>На карту</b>\n"
+                    f"Номер: <code>{esc(kv('card'))}</code>\n"
+                    f"Получатель: {esc(kv('card_name', ''))}")
+    if b:
+        ways.append("🏦 <b>По реквизитам счёта</b>\n" + "".join(
+            f"{esc(k)}: <code>{esc(b[k])}</code>\n" for k in BANK_KEYS if b.get(k)).rstrip())
+    if len(ways) > 1:
+        text += "\nЛюбым удобным способом:\n"
+    for w in ways:
+        text += "\n" + w + "\n"
     text += "\nНажмите на строку, чтобы скопировать. После перевода нажмите «Я оплатил» — " \
             "подписка продлится, как только мы увидим платёж."
     edit(u["id"], msg_id, text, [[{"text": "✅ Я оплатил", "callback_data": f"paid:{pid}"}],
@@ -506,8 +517,9 @@ def pay_done(u, pid, msg_id):
             return
         db.execute("UPDATE pays SET status='pending' WHERE id=?", (pid,))
         db.commit()
-    edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {money(p['amount'], pid)} отправлен на проверку.\n"
-                          "Как только владелец подтвердит — придёт сообщение.")
+    edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {money(p['amount'], pid)} отправлен на проверку.\n\n"
+                          "📎 Пришлите сюда скриншот перевода — так проверим быстрее.\n"
+                          "Как только платёж подтвердят, придёт сообщение.")
     if True:
         notify_admins(f"💰 <b>Платёж EVM-{pid}</b>\n{esc(u['name'])}"
                 f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)\n"
@@ -529,11 +541,12 @@ def pay_decide(pid, ok, msg_id, who):
         send(u["id"], f"💳 <b>Оплата принята</b>\n\nПодписка продлена до <b>{fmt_date(u['expires'])}</b>",
              main_kb(u))
         set_menu(u)
-        edit(o, msg_id, f"✅ EVM-{pid}: подтверждено, продлено до {fmt_date(u['expires'])}")
+        done = f"✅ EVM-{pid}: подтверждено, продлено до {fmt_date(u['expires'])}"
+        edit(o, msg_id, done) or send(o, done)
     else:
         send(p["uid"], f"❌ Платёж <code>EVM-{pid}</code> не найден. Если вы точно оплатили — напишите в поддержку.",
              [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
-        edit(o, msg_id, f"❌ EVM-{pid}: отклонено")
+        edit(o, msg_id, f"❌ EVM-{pid}: отклонено") or send(o, f"❌ EVM-{pid}: отклонено")
 
 
 # ───────────────────────── команды владельца ─────────────────────────
@@ -546,6 +559,8 @@ ADMIN_HELP = (
     "/setpay <i>телефон</i> <i>банк</i> <i>имя</i> — реквизиты СБП\n"
     "/setkassa <i>TerminalKey</i> <i>пароль</i> — Т-Касса: СБП с готовой суммой и автопродление\n"
     "/delkassa — отключить Т-Кассу\n"
+    "/setcard <i>номер карты</i> <i>имя</i> — оплата на карту\n"
+    "/delcard — убрать карту\n"
     "/setbank — реквизиты счёта (с новой строки вставьте блок «Реквизиты для пополнения счета»)\n"
     "/delbank, /delpay — убрать счёт / СБП\n"
     "/setprice <i>1 мес</i> <i>3 мес</i> — цены в рублях\n"
@@ -559,7 +574,7 @@ def admin(chat, cmd, args, raw_text=""):
         sp = kv("sbp_phone")
         p1, p3 = prices()
         acc = bank().get("Номер счета")
-        send(chat, ADMIN_HELP + f"\n\nТ-Касса: {'✅' if kassa_on() else 'нет'} · Счёт: {('…' + acc[-4:]) if acc else 'нет'} · СБП: {esc(sp) if sp else 'нет'} · цены: {p1} / {p3} ₽")
+        send(chat, ADMIN_HELP + f"\n\nТ-Касса: {'✅' if kassa_on() else 'нет'} · Карта: {('…' + kv('card')[-4:]) if kv('card') else 'нет'} · Счёт: {('…' + acc[-4:]) if acc else 'нет'} · СБП: {esc(sp) if sp else 'нет'} · цены: {p1} / {p3} ₽")
     elif cmd == "/invite":
         days = int(args[0]) if args and args[0].isdigit() else 30
         uses = int(args[1]) if len(args) > 1 and args[1].isdigit() else 1
@@ -619,6 +634,17 @@ def admin(chat, cmd, args, raw_text=""):
         set_kv("tk_key", "")
         set_kv("tk_pass", "")
         send(chat, "Т-Касса отключена")
+    elif cmd == "/setcard" and args:
+        digits = "".join(ch for ch in "".join(a for a in args if any(c.isdigit() for c in a)) if ch.isdigit())
+        name = " ".join(a for a in args if not any(c.isdigit() for c in a))
+        if len(digits) < 16:
+            return send(chat, "Номер карты — 16 цифр. Пример: /setcard 2200 1234 5678 9012 Тимофей О.")
+        set_kv("card", " ".join(digits[i:i + 4] for i in range(0, len(digits), 4)))
+        set_kv("card_name", name)
+        send(chat, f"✅ Карта: <code>{esc(kv('card'))}</code> · {esc(name)}")
+    elif cmd == "/delcard":
+        set_kv("card", "")
+        send(chat, "Карта убрана")
     elif cmd == "/delbank":
         set_kv("bank", "")
         send(chat, "Реквизиты счёта убраны")
@@ -671,6 +697,18 @@ def on_message(m):
     cmd = parts[0].split("@")[0].lower() if parts and parts[0].startswith("/") else ""
     args = parts[1:]
 
+    if not text and (m.get("photo") or m.get("document")):
+        with lock:
+            p = db.execute("SELECT * FROM pays WHERE uid=? AND status='pending' ORDER BY id DESC LIMIT 1",
+                           (chat,)).fetchone()
+        if p:
+            for a in admins():
+                tg("copyMessage", chat_id=a, from_chat_id=chat, message_id=m["message_id"],
+                   caption=f"🧾 Чек к платежу EVM-{p['id']} · {money(p['amount'], p['id'])} · {u['name']}",
+                   reply_markup={"inline_keyboard": [[{"text": "✅ Подтвердить", "callback_data": f"ok:{p['id']}"},
+                                                      {"text": "❌ Отклонить", "callback_data": f"no:{p['id']}"}]]})
+            send(chat, "🧾 Скриншот получен, проверяем.")
+            return
     if cmd == "/claim":
         if owner_id() is None and CLAIM_CODE and args and args[0] == CLAIM_CODE:
             set_kv("owner", chat)
