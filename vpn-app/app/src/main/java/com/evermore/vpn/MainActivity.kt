@@ -70,6 +70,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -205,7 +208,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Долгое нажатие на волка открывает/прячет настройки движка.
                     Glass(
-                        Modifier.size(52.dp).clip(CircleShape).combinedClickable(
+                        Modifier.size(56.dp).clip(CircleShape).combinedClickable(
                             onClick = {},
                             onLongClick = {
                                 advanced = !advanced; Prefs.setAdvanced(ctx, advanced)
@@ -216,14 +219,14 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     ) {
                         Image(
                             painterResource(R.drawable.ic_wolf), contentDescription = null,
-                            colorFilter = ColorFilter.tint(Palette.furDark.takeIf { !Palette.dark } ?: Palette.text),
-                            modifier = Modifier.align(Alignment.Center).size(46.dp)
+                            modifier = Modifier.align(Alignment.Center).size(52.dp).clip(CircleShape)
                         )
                     }
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Evermore", color = Palette.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-                        Text("VPN", color = Palette.textDim, fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 4.sp)
+                        Text("Evermore", color = Palette.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                        Text("VPN", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp,
+                            style = androidx.compose.ui.text.TextStyle(brush = Brush.horizontalGradient(listOf(Palette.fur, Palette.furDark))))
                     }
                     StatusPill(phase)
                 }
@@ -240,7 +243,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                     VpnPhase.Error -> "Не получилось"
                     VpnPhase.Off -> "Нажми, чтобы подключиться"
                 }
-                Text(title, color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     if (on) formatDuration(now - since) else if (phase == VpnPhase.Error) error else "Трафик пойдёт через твой сервер",
@@ -425,50 +428,71 @@ private fun PowerOrb(phase: VpnPhase, onClick: () -> Unit) {
     val on = phase == VpnPhase.On
     val busy = phase == VpnPhase.Connecting
     val t = rememberInfiniteTransition(label = "orb")
-    val pulse by t.animateFloat(1f, 1.07f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400)), label = "spin")
+    val wave by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "wave")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "spin")
+    val breathe by t.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
     val glow by animateColorAsState(
         when (phase) { VpnPhase.On -> Palette.fur; VpnPhase.Connecting -> Palette.lavender; VpnPhase.Error -> Palette.bad; else -> Palette.ice },
         tween(600), label = "glow"
     )
+    val fill by animateFloatAsState(if (on) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "fill")
     val pressed = remember { MutableInteractionSource() }
+    val isPressed by pressed.collectIsPressedAsState()
+    val press by animateFloatAsState(if (isPressed) 0.94f else 1f, tween(160), label = "press")
 
-    Box(Modifier.size(250.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().scale(if (on) pulse else 1f)) {
+    Box(Modifier.size(270.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2
+            val core = 95.dp.toPx()
+            // мягкое свечение
             drawCircle(
-                Brush.radialGradient(listOf(glow.copy(alpha = if (on) 0.45f else 0.35f), Color.Transparent), radius = r),
+                Brush.radialGradient(listOf(glow.copy(alpha = 0.42f * (0.6f + 0.4f * fill) * breathe), Color.Transparent), radius = r),
                 radius = r
             )
+            // тонкое кольцо-ореол
+            drawCircle(
+                Brush.sweepGradient(listOf(Palette.fur.copy(alpha = 0.55f), Palette.furDark.copy(alpha = 0.55f), Palette.fur.copy(alpha = 0.55f))),
+                radius = core + 16.dp.toPx(), style = Stroke(1.5.dp.toPx())
+            )
+            // расходящиеся волны, когда подключено
+            if (fill > 0.01f) {
+                for (i in 0..1) {
+                    val p = (wave + i * 0.5f) % 1f
+                    drawCircle(
+                        Palette.fur.copy(alpha = (1f - p) * 0.35f * fill),
+                        radius = core + 16.dp.toPx() + p * (r - core - 16.dp.toPx()),
+                        style = Stroke(2.dp.toPx())
+                    )
+                }
+            }
             if (busy) {
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(Color.Transparent, Palette.fur.copy(alpha = 0.4f), Palette.furDark)),
-                    startAngle = spin, sweepAngle = 260f, useCenter = false,
-                    topLeft = Offset(r * 0.18f, r * 0.18f),
-                    size = androidx.compose.ui.geometry.Size(r * 1.64f, r * 1.64f),
-                    style = Stroke(width = 5.dp.toPx())
+                    brush = Brush.sweepGradient(listOf(Color.Transparent, Palette.fur, Palette.furDark)),
+                    startAngle = spin, sweepAngle = 280f, useCenter = false,
+                    topLeft = Offset(center.x - core - 16.dp.toPx(), center.y - core - 16.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size((core + 16.dp.toPx()) * 2, (core + 16.dp.toPx()) * 2),
+                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
         }
         Glass(
             Modifier
                 .size(190.dp)
+                .scale(press)
                 .clickable(interactionSource = pressed, indication = null, onClick = onClick),
             CircleShape,
             strength = 1.15f,
-            elevation = 18.dp
+            elevation = 20.dp
         ) {
-            if (on) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.linearGradient(listOf(Palette.fur.copy(alpha = 0.92f), Palette.furDark.copy(alpha = 0.95f)))
-                    )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(Palette.fur.copy(alpha = 0.95f * fill), Palette.furDark.copy(alpha = 0.95f * fill)))
                 )
-            }
+            )
             Icon(
                 Icons.Rounded.PowerSettingsNew, contentDescription = "Подключить",
-                tint = if (on) Color.White else Palette.fur,
-                modifier = Modifier.align(Alignment.Center).size(72.dp)
+                tint = androidx.compose.ui.graphics.lerp(Palette.fur, Color.White, fill),
+                modifier = Modifier.align(Alignment.Center).size(70.dp)
             )
         }
     }
@@ -479,12 +503,17 @@ private fun StatCard(modifier: Modifier, icon: ImageVector, label: String, speed
     Glass(modifier) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = Palette.fur, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text(label, color = Palette.textDim, fontSize = 13.sp)
+                Box(
+                    Modifier.size(28.dp).background(
+                        Brush.linearGradient(listOf(Palette.fur, Palette.furDark)), CircleShape
+                    ),
+                    contentAlignment = Alignment.Center
+                ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                Spacer(Modifier.size(8.dp))
+                Text(label, color = Palette.textDim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
-            Spacer(Modifier.height(8.dp))
-            Text(speed, color = Palette.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Text(speed, color = Palette.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
             Text("всего $total", color = Palette.textDim, fontSize = 12.sp)
         }
     }
