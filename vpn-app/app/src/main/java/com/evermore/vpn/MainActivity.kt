@@ -70,6 +70,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.StrokeCap
@@ -217,10 +218,11 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                         ),
                         CircleShape, elevation = 6.dp
                     ) {
-                        Image(
-                            painterResource(R.drawable.ic_wolf), contentDescription = null,
-                            modifier = Modifier.align(Alignment.Center).size(52.dp).clip(CircleShape)
-                        )
+                        // Та же иконка, что на рабочем столе: тёмный фон + пиксельная «E» со щитом.
+                        Box(Modifier.align(Alignment.Center).size(52.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                            Image(painterResource(R.drawable.ic_launcher_bg), null, Modifier.requiredSize(80.dp))
+                            Image(painterResource(R.drawable.ic_launcher_fg), null, Modifier.requiredSize(80.dp))
+                        }
                     }
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
