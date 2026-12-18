@@ -20,8 +20,7 @@ class ReferralTests(unittest.TestCase):
         self.b.update(tg=lambda *a, **k: None, send=lambda *a,**k:self.sent.append(a),
                       sync_xray=lambda:None, apk_url=lambda:'https://example.org',
                       bot_username=lambda:'evermore_test_bot')
-        for uid in (10,20,30):
-            self.msg(uid, '/start')
+        self.msg(10, '/start')
         self.link = '/start ref_'+self.b['referral_info'](10)['token']
 
     def msg(self, uid, text):
@@ -58,7 +57,7 @@ class ReferralTests(unittest.TestCase):
 
     def test_no_rebinding_or_cycles(self):
         self.msg(10,self.link)
-        self.msg(20,'/start ref_invalid')
+        self.msg(30,'/start')
         self.msg(20,self.link)
         other='/start ref_'+self.b['referral_info'](30)['token']
         self.msg(20,other)
@@ -95,7 +94,37 @@ class ReferralTests(unittest.TestCase):
         self.assertEqual(self.b['referral_info'](10)['paid'],0)
         self.assertEqual(self.db.execute("SELECT status FROM pays").fetchone()[0],'pending')
 
+    def test_existing_start_and_trial(self):
+        for uid in (20,30):
+            self.msg(uid,'/start')
+            if uid==30:
+                self.b['trial'](uid)
+            self.msg(uid,self.link)
+            self.b['settle'](self.invoice(uid))
+        self.assertEqual(self.b['referral_info'](10)['total'],0)
+        self.assertEqual(self.end(10),0)
+
+    def test_invalid_first_link(self):
+        self.msg(20,'/start ref_invalid')
+        self.msg(20,self.link)
+        self.assertEqual(self.b['referral_info'](10)['total'],0)
+
+    def test_guest_invites_new_friend(self):
+        self.msg(20,self.link)
+        self.msg(30,'/start ref_'+self.b['referral_info'](20)['token'])
+        self.b['settle'](self.invoice(30))
+        self.assertEqual(self.b['referral_info'](20)['paid'],1)
+        self.assertEqual(self.end(10),0)
+
+    def test_competing_links(self):
+        self.msg(30,'/start')
+        other='/start ref_'+self.b['referral_info'](30)['token']
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda link:self.msg(20,link), [self.link,other]*4))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM referrals WHERE guest=20").fetchone()[0],1)
+
     def test_past_payment(self):
+        self.msg(20,'/start')
         self.b['settle'](self.invoice())
         self.msg(20,self.link)
         self.assertEqual(self.b['referral_info'](10)['total'],0)
