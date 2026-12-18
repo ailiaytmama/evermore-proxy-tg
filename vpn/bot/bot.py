@@ -33,6 +33,7 @@ WEBAPP = os.environ.get("WEBAPP_URL", "https://ailiaytmama.github.io/evermore-pr
 REPO = "ailiaytmama/evermore-proxy-tg"
 API = f"https://api.telegram.org/bot{TOKEN}/"
 MSK = timezone(timedelta(hours=3))
+PAYMENTS = os.getenv("EVERMORE_PAYMENTS") == "1"
 FOREVER = 4102444800  # 2100-01-01
 
 if not TOKEN:
@@ -47,6 +48,11 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, name TEXT, username TEXT, uuid TEXT,
   expires INTEGER DEFAULT 0, created INTEGER, code TEXT, warned INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, days INTEGER, uses INTEGER, created INTEGER);
+CREATE TABLE IF NOT EXISTS invite_links (uid INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS referrals (
+  guest INTEGER PRIMARY KEY, host INTEGER NOT NULL, joined INTEGER NOT NULL,
+  payment INTEGER UNIQUE, CHECK(guest<>host));
+CREATE INDEX IF NOT EXISTS referrals_host ON referrals(host);
 CREATE TABLE IF NOT EXISTS pays (
   id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, months INTEGER, amount INTEGER,
   status TEXT, created INTEGER);
@@ -231,6 +237,44 @@ def prices():
     return int(kv("price1", 100)), int(kv("price3", 270))
 
 
+def referral_info(uid):
+    with lock, db:
+        row = db.execute("SELECT token FROM invite_links WHERE uid=?", (uid,)).fetchone()
+        if row:
+            token = row[0]
+        else:
+            token = secrets.token_urlsafe(16)
+            db.execute("INSERT INTO invite_links VALUES (?,?)", (uid, token))
+        total, paid = db.execute("SELECT count(*),count(payment) FROM referrals WHERE host=?", (uid,)).fetchone()
+        return dict(token=token, total=total, paid=paid)
+
+
+def accept_referral(uid, token):
+    with lock, db:
+        row = db.execute("SELECT uid FROM invite_links JOIN users ON id=uid WHERE token=?", (token,)).fetchone()
+        if not row or row[0] == uid:
+            return "Ссылка недействительна или принадлежит вам."
+        host = row[0]
+        if db.execute("SELECT 1 FROM referrals WHERE guest=?", (uid,)).fetchone():
+            return "Первое приглашение уже сохранено."
+        if db.execute("SELECT 1 FROM pays WHERE uid=? AND status IN ('ok','pending','new')", (uid,)).fetchone():
+            return "Приглашение можно принять до оформления первого счёта."
+        if db.execute("""WITH RECURSIVE chain(id) AS (
+            SELECT ? UNION SELECT host FROM referrals JOIN chain ON guest=chain.id)
+            SELECT 1 FROM chain WHERE id=?""", (host, uid)).fetchone():
+            return "Взаимные приглашения недоступны."
+        db.execute("INSERT INTO referrals(guest,host,joined) VALUES (?,?,?)", (uid,host,int(time.time())))
+    return "🎁 Приглашение принято! После вашей первой оплаты вы оба получите по 7 дней."
+
+
+def show_refs(u):
+    r = referral_info(u["id"])
+    link = f"https://t.me/{bot_username()}?start=ref_{r['token']}"
+    send(u["id"], f"👥 <b>Рефералы</b>\nПриглашено: {r['total']} · Оплатили: {r['paid']} · Бонус: +{7*r['paid']} дн.\n\n"
+         "После первой оплаты друга вы оба получите по 7 дней. Пробный период и продления не учитываются.\n\n"
+         + link, main_kb(u) if active(u) else None, disable_notification=True)
+
+
 def webapp_url(u):
     p1, _ = prices()
     data = {
@@ -240,7 +284,9 @@ def webapp_url(u):
         "a": apk_url(),
         "b": bot_username(),
         "s": support_url(),
-        "p": p1,
+        "p": p1 if PAYMENTS else 0,
+        "paused": not PAYMENTS,
+        "ref": referral_info(u["id"]),
     }
     raw = base64.urlsafe_b64encode(json.dumps(data, ensure_ascii=False).encode()).decode().rstrip("=")
     return f"{WEBAPP}#d={raw}"
@@ -259,7 +305,8 @@ def set_menu(u):
 def main_kb(u):
     return [
         [{"text": "📱 Открыть приложение", "web_app": {"url": webapp_url(u)}}],
-        [{"text": "💳 Продлить подписку", "callback_data": "pay"}],
+        *([[{"text":"💳 Продлить подписку","callback_data":"pay"}]] if PAYMENTS else []),
+        [{"text":"👥 Рефералы","callback_data":"refs"}],
         [{"text": "💬 Связаться с поддержкой", "url": support_url()}],
     ]
 
@@ -279,10 +326,35 @@ def welcome(u):
     set_menu(u)
 
 
+def eligible(u):
+    uid = u["id"]
+    return (kv("public_trial","1") == "1" and kv(f"eligible:{uid}") and not is_admin(uid)
+            and not (u["uuid"] or u["expires"] or u["code"] or kv(f"trial:{uid}"))
+            and not db.execute("SELECT 1 FROM pays WHERE uid=?", (uid,)).fetchone())
+
+
 def ask_code(chat):
-    send(chat, "🐺 <b>Evermore VPN</b> — закрытый VPN для своих.\n\n"
-               "🔑 Чтобы получить доступ, отправьте сюда <b>код-приглашение</b>.\n"
-               "Код можно получить у владельца.")
+    with lock:
+        available = eligible(user(chat))
+    if available:
+        return send(chat, "Запустите пробный период или пришлите код приглашения.",
+                    [[{"text":"Бесплатно на 72 часа","callback_data":"trial"}]])
+    send(chat,"Пришлите код приглашения.")
+
+
+def trial(uid):
+    with lock, db:
+        u = user(uid)
+        granted = eligible(u)
+        if granted:
+            now = int(time.time())
+            db.execute("INSERT INTO kv VALUES (?,?)", (f"trial:{uid}",str(now)))
+            db.execute("UPDATE users SET expires=?,uuid=?,warned=1 WHERE id=?",
+                       (now+259200,str(uuidlib.uuid4()),uid))
+    if granted:
+        sync_xray()
+    u = user(uid)
+    return welcome(u) if active(u) else ask_code(uid)
 
 
 def upsert_user(frm):
@@ -292,21 +364,54 @@ def upsert_user(frm):
         if user(uid):
             db.execute("UPDATE users SET name=?, username=? WHERE id=?", (name, frm.get("username"), uid))
         else:
+            db.execute("INSERT OR IGNORE INTO kv VALUES (?,?)",(f"eligible:{uid}","1"))
             db.execute("INSERT INTO users (id,name,username,created) VALUES (?,?,?,?)",
                        (uid, name, frm.get("username"), int(time.time())))
         db.commit()
     return user(uid)
 
 
+def credit(uid, days):
+    # Caller holds the lock and owns the transaction.
+    u = user(uid)
+    if not u:
+        raise ValueError("Unknown subscription")
+    base = max(int(time.time()), u["expires"] or 0)
+    end = FOREVER if days is None or base >= FOREVER else base + days * 86400
+    db.execute("UPDATE users SET expires=?, warned=0, uuid=COALESCE(uuid, ?) WHERE id=?",
+               (end, str(uuidlib.uuid4()), uid))
+
+
 def extend(uid, days):
-    with lock:
-        u = user(uid)
-        base = max(time.time(), u["expires"] or 0)
-        new = FOREVER if days is None else int(base + days * 86400)
-        db.execute("UPDATE users SET expires=?, warned=0, uuid=COALESCE(uuid, ?) WHERE id=?",
-                   (new, str(uuidlib.uuid4()), uid))
-        db.commit()
+    with lock, db:
+        credit(uid, days)
     sync_xray()
+    return user(uid)
+
+
+def settle(pid, automatic=False):
+    # Claim the invoice, mark the referral and credit both users in ONE transaction.
+    with lock, db:
+        changed = db.execute("""UPDATE pays SET status='ok' WHERE id=? AND months>0 AND amount>0
+            AND ((?=1 AND ext IS NOT NULL AND status IN ('new','pending'))
+              OR (?=0 AND ext IS NULL AND status='pending'))""", (pid, int(automatic), int(automatic)))
+        if not changed.rowcount:
+            return None
+        p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
+        uid = p["uid"]
+        bonus = db.execute("""UPDATE referrals SET payment=? WHERE guest=? AND payment IS NULL
+          AND NOT EXISTS (SELECT 1 FROM pays WHERE uid=? AND status='ok' AND id<>?)""",
+          (pid,uid,uid,pid)).rowcount
+        credit(uid, p["months"]*30 + 7*bonus)
+        if bonus:
+            host = db.execute("SELECT host FROM referrals WHERE guest=?", (uid,)).fetchone()[0]
+            credit(host, 7)
+    sync_xray()
+    if bonus:
+        send(uid, "🎁 К подписке добавлено 7 дней за приглашение!")
+        h = user(host)
+        set_menu(h)
+        send(host, "🎁 Друг впервые оплатил подписку! Вам начислено 7 дней.", main_kb(h))
     return user(uid)
 
 
@@ -416,11 +521,8 @@ def kassa_poll():
         st = kassa("GetState", PaymentId=p["ext"])
         status = st.get("Status")
         if status == "CONFIRMED":
-            with lock:
-                cur = db.execute("UPDATE pays SET status='ok' WHERE id=? AND status IN ('new','pending')", (p["id"],))
-                db.commit()
-            if cur.rowcount:
-                u = extend(p["uid"], p["months"] * 30)
+            u = settle(p["id"], automatic=True)
+            if u:
                 send(u["id"], f"💳 <b>Оплата принята</b>\n\nПодписка продлена до <b>{fmt_date(u['expires'])}</b>",
                      main_kb(u))
                 set_menu(u)
@@ -428,7 +530,7 @@ def kassa_poll():
                               f"{esc(u['name'])}{' @' + u['username'] if u['username'] else ''} → до {fmt_date(u['expires'])}")
         elif status in ("REJECTED", "CANCELED", "DEADLINE_EXPIRED", "AUTH_FAIL"):
             with lock:
-                db.execute("UPDATE pays SET status='cancel' WHERE id=?", (p["id"],))
+                db.execute("UPDATE pays SET status='cancel' WHERE id=? AND status IN ('new','pending')", (p["id"],))
                 db.commit()
 
 
@@ -447,6 +549,8 @@ def manual_on():
 
 
 def pay_menu(chat, msg_id=None):
+    if not PAYMENTS:
+        return send(chat,"Оплата отключена.")
     p1, p3 = prices()
     if not kassa_on() and not manual_on():
         text = "💳 Оплата пока не настроена. Напишите владельцу — продлит вручную."
@@ -462,6 +566,8 @@ def pay_menu(chat, msg_id=None):
 
 
 def pay_plan(u, months, msg_id):
+    if not PAYMENTS or months not in (1,3):
+        return pay_menu(u["id"])
     p1, p3 = prices()
     amount = p1 if months == 1 else p3
     with lock:
@@ -529,21 +635,21 @@ def pay_done(u, pid, msg_id):
 
 
 def pay_decide(pid, ok, msg_id, who):
-    with lock:
-        p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
-        if not p or p["status"] != "pending":
-            return
-        db.execute("UPDATE pays SET status=? WHERE id=?", ("ok" if ok else "rejected", pid))
-        db.commit()
     o = who
     if ok:
-        u = extend(p["uid"], p["months"] * 30)
+        u = settle(pid)
+        if not u:
+            return
         send(u["id"], f"💳 <b>Оплата принята</b>\n\nПодписка продлена до <b>{fmt_date(u['expires'])}</b>",
              main_kb(u))
         set_menu(u)
         done = f"✅ EVM-{pid}: подтверждено, продлено до {fmt_date(u['expires'])}"
         edit(o, msg_id, done) or send(o, done)
     else:
+        with lock, db:
+            if not db.execute("UPDATE pays SET status='rejected' WHERE id=? AND status='pending' AND ext IS NULL", (pid,)).rowcount:
+                return
+            p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
         send(p["uid"], f"❌ Платёж <code>EVM-{pid}</code> не найден. Если вы точно оплатили — напишите в поддержку.",
              [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
         edit(o, msg_id, f"❌ EVM-{pid}: отклонено") or send(o, f"❌ EVM-{pid}: отклонено")
@@ -570,6 +676,10 @@ ADMIN_HELP = (
 
 
 def admin(chat, cmd, args, raw_text=""):
+    if not PAYMENTS and cmd.startswith(("/set","/del")) and cmd != "/deladmin":
+        return send(chat,"Настройки оплаты отключены.")
+    if cmd == "/admin" and not PAYMENTS:
+        return send(chat,"/trial · /refs · /invite · /users · /extend · /revoke · /say · /addadmin · /deladmin")
     if cmd == "/admin":
         sp = kv("sbp_phone")
         p1, p3 = prices()
@@ -696,6 +806,17 @@ def on_message(m):
     parts = text.split()
     cmd = parts[0].split("@")[0].lower() if parts and parts[0].startswith("/") else ""
     args = parts[1:]
+    if cmd == "/refs" or (cmd == "/start" and args[:1] == ["refs"]):
+        return show_refs(u)
+    if cmd == "/start" and args and args[0].startswith("ref_"):
+        send(chat, accept_referral(chat,args[0][4:]))
+        return welcome(u) if active(u) else ask_code(chat)
+    if cmd == "/trial" and is_admin(chat):
+        if chat == owner_id() and args in (["on"],["off"]):
+            set_kv("public_trial",int(args==["on"]))
+        return send(chat,"72 ч включены" if kv("public_trial","1")=="1" else "72 ч выключены")
+    if cmd == "/pay" and not PAYMENTS:
+        return pay_menu(chat)
 
     if not text and (m.get("photo") or m.get("document")):
         with lock:
@@ -761,7 +882,13 @@ def on_callback(q):
     chat = q["from"]["id"]
     msg_id = q["message"]["message_id"]
     data = q.get("data", "")
+    if q["message"]["chat"]["id"] != chat:
+        return
     u = upsert_user(q["from"])
+    if data == "trial":
+        return trial(chat)
+    if data == "refs":
+        return show_refs(u)
     if data == "pay":
         pay_menu(chat)
     elif data.startswith("plan:"):
@@ -788,16 +915,16 @@ def housekeeping():
                 left = u["expires"] - now
                 if left <= 0 and u["warned"] < 3:
                     send(u["id"], "⌛️ Подписка закончилась. Продлите, чтобы VPN снова заработал.",
-                         [[{"text": "💳 Продлить подписку", "callback_data": "pay"}]])
+                         [[{"text":"💳 Продлить подписку","callback_data":"pay"}]] if PAYMENTS else None)
                     set_menu(u)
                     lvl = 3
                 elif 0 < left <= 86400 and u["warned"] < 2:
                     send(u["id"], "⏰ Подписка закончится <b>завтра</b>.",
-                         [[{"text": "💳 Продлить подписку", "callback_data": "pay"}]])
+                         [[{"text":"💳 Продлить подписку","callback_data":"pay"}]] if PAYMENTS else None)
                     lvl = 2
                 elif 86400 < left <= 3 * 86400 and u["warned"] < 1:
                     send(u["id"], f"⏰ Подписка закончится через {days_left(u['expires'])} дн. ({fmt_date(u['expires'])}).",
-                         [[{"text": "💳 Продлить подписку", "callback_data": "pay"}]])
+                         [[{"text":"💳 Продлить подписку","callback_data":"pay"}]] if PAYMENTS else None)
                     lvl = 1
                 else:
                     continue
@@ -815,7 +942,8 @@ def main():
     tg("setMyCommands", commands=[
         {"command": "start", "description": "Главное меню"},
         {"command": "key", "description": "Мой ключ"},
-        {"command": "pay", "description": "Продлить подписку"},
+        {"command": "refs", "description": "Рефералы"},
+        *([{"command":"pay","description":"Продлить подписку"}] if PAYMENTS else []),
     ])
     sync_xray()
     threading.Thread(target=housekeeping, daemon=True).start()
