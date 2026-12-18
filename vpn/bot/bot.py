@@ -249,29 +249,11 @@ def referral_info(uid):
         return dict(token=token, total=total, paid=paid)
 
 
-def accept_referral(uid, token):
-    with lock, db:
-        row = db.execute("SELECT uid FROM invite_links JOIN users ON id=uid WHERE token=?", (token,)).fetchone()
-        if not row or row[0] == uid:
-            return "Ссылка недействительна или принадлежит вам."
-        host = row[0]
-        if db.execute("SELECT 1 FROM referrals WHERE guest=?", (uid,)).fetchone():
-            return "Первое приглашение уже сохранено."
-        if db.execute("SELECT 1 FROM pays WHERE uid=? AND status IN ('ok','pending','new')", (uid,)).fetchone():
-            return "Приглашение можно принять до оформления первого счёта."
-        if db.execute("""WITH RECURSIVE chain(id) AS (
-            SELECT ? UNION SELECT host FROM referrals JOIN chain ON guest=chain.id)
-            SELECT 1 FROM chain WHERE id=?""", (host, uid)).fetchone():
-            return "Взаимные приглашения недоступны."
-        db.execute("INSERT INTO referrals(guest,host,joined) VALUES (?,?,?)", (uid,host,int(time.time())))
-    return "🎁 Приглашение принято! После вашей первой оплаты вы оба получите по 7 дней."
-
-
 def show_refs(u):
     r = referral_info(u["id"])
     link = f"https://t.me/{bot_username()}?start=ref_{r['token']}"
     send(u["id"], f"👥 <b>Рефералы</b>\nПриглашено: {r['total']} · Оплатили: {r['paid']} · Бонус: +{7*r['paid']} дн.\n\n"
-         "После первой оплаты друга вы оба получите по 7 дней. Пробный период и продления не учитываются.\n\n"
+         "Только для новых пользователей. Друг должен впервые запустить бота по вашей ссылке. После первой оплаты друга вы оба получите по 7 дней. Пробный период и продления не учитываются.\n\n"
          + link, main_kb(u) if active(u) else None, disable_notification=True)
 
 
@@ -357,18 +339,31 @@ def trial(uid):
     return welcome(u) if active(u) else ask_code(uid)
 
 
-def upsert_user(frm):
+def upsert_user(frm, token=None):
     uid = frm["id"]
     name = (frm.get("first_name", "") + " " + frm.get("last_name", "")).strip()
-    with lock:
-        if user(uid):
+    # Register and bind in a single transaction. Only the inserting request can bind.
+    result = None
+    now = int(time.time())
+    with lock, db:
+        created = db.execute("""INSERT INTO users (id,name,username,created) VALUES (?,?,?,?)
+                                ON CONFLICT(id) DO NOTHING""",
+                             (uid, name, frm.get("username"), now)).rowcount
+        if not created:
             db.execute("UPDATE users SET name=?, username=? WHERE id=?", (name, frm.get("username"), uid))
+            if token is not None:
+                result = "Вы уже зарегистрированы. Приглашение действует только при первом запуске. Ваша ссылка для друзей — /refs."
         else:
-            db.execute("INSERT OR IGNORE INTO kv VALUES (?,?)",(f"eligible:{uid}","1"))
-            db.execute("INSERT INTO users (id,name,username,created) VALUES (?,?,?,?)",
-                       (uid, name, frm.get("username"), int(time.time())))
-        db.commit()
-    return user(uid)
+            db.execute("INSERT OR IGNORE INTO kv VALUES (?,?)", (f"eligible:{uid}", "1"))
+            if token is not None:
+                bound = db.execute("""INSERT INTO referrals(guest,host,joined)
+                    SELECT ?, l.uid, ? FROM invite_links l JOIN users u ON u.id=l.uid
+                    WHERE l.token=? AND l.uid<>?
+                    AND NOT EXISTS (SELECT 1 FROM pays WHERE uid=?)
+                    ON CONFLICT(guest) DO NOTHING""", (uid, now, token, uid, uid)).rowcount
+                result = ("🎁 Приглашение принято! После вашей первой оплаты вы оба получите по 7 дней."
+                          if bound else "Ссылка недействительна. Вы зарегистрированы без приглашения.")
+        return user(uid), result
 
 
 def credit(uid, days):
@@ -801,16 +796,17 @@ def on_message(m):
     MSG_ID["id"] = m.get("message_id")
     if m["chat"].get("type") != "private":
         return
-    u = upsert_user(m["from"])
     text = (m.get("text") or "").strip()
     parts = text.split()
     cmd = parts[0].split("@")[0].lower() if parts and parts[0].startswith("/") else ""
     args = parts[1:]
+    token = args[0][4:] if cmd == "/start" and args and args[0].startswith("ref_") else None
+    u, result = upsert_user(m["from"], token)
+    if result is not None:
+        send(chat, result)
+        return welcome(u) if active(u) else ask_code(chat)
     if cmd == "/refs" or (cmd == "/start" and args[:1] == ["refs"]):
         return show_refs(u)
-    if cmd == "/start" and args and args[0].startswith("ref_"):
-        send(chat, accept_referral(chat,args[0][4:]))
-        return welcome(u) if active(u) else ask_code(chat)
     if cmd == "/trial" and is_admin(chat):
         if chat == owner_id() and args in (["on"],["off"]):
             set_kv("public_trial",int(args==["on"]))
@@ -884,7 +880,7 @@ def on_callback(q):
     data = q.get("data", "")
     if q["message"]["chat"]["id"] != chat:
         return
-    u = upsert_user(q["from"])
+    u, _ = upsert_user(q["from"])
     if data == "trial":
         return trial(chat)
     if data == "refs":
