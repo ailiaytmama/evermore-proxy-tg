@@ -44,7 +44,7 @@ h1{font-size:30px;margin:6px 0 8px;text-align:center;letter-spacing:-.5px}
 .pulse::before{content:"";position:absolute;inset:0;box-sizing:border-box;border:2px solid var(--blue);border-radius:50%;opacity:0;animation:pulse 3s ease-out var(--lag) infinite}
 .ev-stream{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ev-stream span{position:absolute;left:50%;top:50%;width:var(--size);height:var(--size);display:grid;place-items:center;opacity:0}
-.ev-face{overflow:hidden;border-radius:50%;border:1.5px solid #fff9;background:linear-gradient(145deg,#76aaff,#8460df);box-shadow:0 0 0 3px #8caaff25,0 0 14px #789bff70;color:white;font:bold 13px system-ui}
+.ev-face{overflow:hidden;border-radius:50%;border:1.5px solid #fff9;background:linear-gradient(145deg,#76aaff,#8460df);box-shadow:0 0 0 3px #8caaff25,0 0 14px #789bff70;color:white;font:bold calc(var(--size) * .35) system-ui}
 .ev-face img{width:100%;height:100%;object-fit:cover}
 .ev-emoji{font:calc(var(--size) * .81)/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;text-shadow:0 0 10px #8caaff55}
 @media(prefers-reduced-motion:reduce){#v-home .pulse{display:none!important}}
@@ -284,11 +284,11 @@ function avatarStream() {
   const name = u?.first_name ? [u.first_name,u.last_name] : String(D.n || 'E').split(' ');
   const initials = name.filter(Boolean).slice(0,2).map(s => Array.from(s)[0]).join('').toUpperCase() || 'E';
   const random = (lo,hi) => lo + Math.random() * (hi-lo);
-  const emojis = ['💀','🥶','🔥'];
+  const flags = ['🇱🇻','🇸🇪','🇩🇪','🇫🇷','🇺🇸','🇳🇱'];
   let photo, loading = false, timer, lastAngle = 0;
   function launch(symbol, delay, w, h) {
     const el = document.createElement('span');
-    const size = Math.round(random(26,47));
+    const size = Math.round(random(26,47)) * random(1.5,2.5);
     el.className = symbol ? 'ev-emoji' : 'ev-face';
     el.style.setProperty('--size',size+'px');
     if (!symbol && photo) el.append(photo.cloneNode());
@@ -328,8 +328,8 @@ function avatarStream() {
     const n = Math.floor(random(5,8));
     const avatars = Math.floor(random(2,n-1));
     const mix = Array(avatars).fill(null);
-    const start = Math.floor(random(0,3));
-    while (mix.length<n) mix.push(emojis[(start+mix.length)%3]);
+    const pool = flags.slice();
+    while (mix.length<n) mix.push(pool.splice(Math.floor(random(0,pool.length)),1)[0]);
     for (let i=n-1;i>0;i--) {
       const j = Math.floor(random(0,i+1));
       [mix[i],mix[j]] = [mix[j],mix[i]];
