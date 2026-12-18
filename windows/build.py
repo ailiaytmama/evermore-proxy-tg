@@ -30,7 +30,7 @@ def build():
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     compiler = [str(csc), "/nologo", "/codepage:65001", "/platform:x64", "/optimize+",
                 "/r:System.Runtime.Serialization.dll", "/r:System.Security.dll",
-                "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", "Core.cs"]
+                "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll"]
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
@@ -41,9 +41,9 @@ def build():
             shutil.copyfile(ROOT / name, src / name)
         shutil.copyfile(src / "README.txt", app / "README.txt")
         subprocess.run(compiler + ["/target:winexe", "/win32icon:Evermore.ico",
-                       "/out:" + str(app / "Evermore.exe"), "Design.cs", "Program.cs"], cwd=ROOT, check=True)
+                       "/out:" + str(app / "Evermore.exe"), "Core.cs", "Design.cs", "Program.cs"], cwd=ROOT, check=True)
         tests = stage / "Tests.exe"
-        subprocess.run(compiler + ["/out:" + str(tests), "Tests.cs"], cwd=ROOT, check=True)
+        subprocess.run(compiler + ["/out:" + str(tests), "Core.cs", "Tests.cs"], cwd=ROOT, check=True)
         config = subprocess.check_output([str(tests)], timeout=30)
         archive = stage / "engine.zip"
         urllib.request.urlretrieve(
