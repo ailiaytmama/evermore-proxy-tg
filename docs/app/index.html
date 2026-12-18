@@ -300,17 +300,23 @@ function avatarStream() {
     const end = (angle+bend)*Math.PI/180;
     const edge = Math.min(w/Math.abs(Math.cos(end)),h/Math.abs(Math.sin(end)));
     const distance = Math.min(edge+size/3,random(158,255));
-    const frames = [0,.18,.52,1].map((t,i) => {
-      const p = 1-Math.pow(1-t,1.45);
+    // Sample one continuous curve so opacity and movement ease independently.
+    const frames = Array.from({length:51}, (_,i) => {
+      const t = i/50;
+      const p = t*t*(3-2*t);
       const a = angle+bend*p, r = 57+(distance-57)*p;
+      const fade = t <= .18 ? t/.18 : (1-t)/.82;
+      const opacity = (symbol ? .87 : .72)*fade*fade*(3-2*fade);
+      const scale = .42+.66*(1-Math.pow(1-t,5));
       return {
-        offset:t, opacity:[0,symbol ? .87 : .72,.52,0][i],
-        transform:'translate(-50%,-50%) rotate('+a+'deg) translateX('+r+'px) rotate('+(tilt*p-a)+'deg) scale('+[.42,.88,1,1.08][i]+')'
+        offset:t, opacity,
+        transform:'translate(-50%,-50%) rotate('+a+'deg) translateX('+r+'px) rotate('+(tilt*p-a)+'deg) scale('+scale+')'
       };
     });
-    const anim = el.animate(frames,{duration:random(1150,1950),delay});
+    const anim = el.animate(frames,{duration:random(2300,3900),delay});
     anim.onfinish = anim.oncancel = () => el.remove();
   }
+  const batchMs = 2000;
   function tick() {
     timer = null;
     if (document.hidden || reduce.matches || !home.classList.contains('on') || !(D.e>Date.now()/1000)) {
@@ -335,8 +341,8 @@ function avatarStream() {
       [mix[i],mix[j]] = [mix[j],mix[i]];
     }
     const w=layer.clientWidth/2, h=layer.clientHeight/2;
-    mix.forEach((s,i) => launch(s,(i+random(.04,.89))*1000/n,w,h));
-    timer=setTimeout(tick,1000);
+    mix.forEach((s,i) => launch(s,(i+random(.04,.89))*batchMs/n,w,h));
+    timer=setTimeout(tick,batchMs);
   }
   function refresh() {
     clearTimeout(timer);
