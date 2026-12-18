@@ -100,6 +100,24 @@ nav button.on{background:linear-gradient(135deg,var(--blue),var(--violet));color
 .conf{position:absolute;width:8px;height:12px;border-radius:2px;top:-10px;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
 .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+#v-refs{gap:14px}
+#v-refs>*{flex-shrink:0}
+#v-refs .card,#v-refs .btn{margin:0}
+#v-refs [hidden]{display:none}
+#v-refs .ref-hero{position:relative;overflow:hidden;padding:24px;border-radius:28px;color:white;background:linear-gradient(125deg,#365dd8,#7954da);box-shadow:var(--shadow)}
+.ref-hero:after{content:"";position:absolute;right:-55px;top:-50px;width:144px;height:144px;border-radius:50%;border:1px solid #ffffff47;box-shadow:0 0 0 22px #ffffff12,0 0 0 46px #ffffff0d;pointer-events:none}
+.ref-hero strong{display:block;font-size:34px;letter-spacing:-1px}
+.ref-hero p{margin:10px 0 0;font-size:15px;line-height:1.45}
+.ref-stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;background:var(--card);border:1px solid var(--rim);border-radius:22px;padding:17px 0}
+.ref-stats div+div{border-left:1px solid var(--ring)}
+.ref-stats b{display:block;font-size:24px;color:var(--blue)}
+.ref-stats span{font-size:clamp(11px,3vw,14px);color:var(--dim)}
+#ref-link{display:block;box-sizing:border-box;width:100%;font:14px system-ui;color:var(--text);background:var(--chip);padding:14px;border:1px solid var(--ring);border-radius:16px}
+#v-refs .ref-note{font-size:14px;color:var(--dim);line-height:1.5;text-align:center;margin:0}
+nav button{min-width:0;padding:0}
+nav [data-v=refs]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
+@media(max-width:370px){nav{gap:2px;left:8px;right:8px}}
 </style>
 </head>
 <body>
@@ -161,10 +179,31 @@ nav button.on{background:linear-gradient(135deg,var(--blue),var(--violet));color
   <button class="btn" onclick="support()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg>Написать в поддержку</button>
 </section>
 
+<section class="view" id="v-refs">
+  <h1>Рефералы</h1>
+  <div class="ref-hero">
+    <strong>+7 дней каждому</strong>
+    <p>Поделитесь ссылкой. Когда друг впервые оплатит подписку, вы оба получите неделю VPN в подарок.</p>
+  </div>
+  <div id="ref-stats" class="ref-stats" hidden>
+    <div><b id="ref-total"></b><span>Приглашено</span></div>
+    <div><b id="ref-paid"></b><span>Оплатили</span></div>
+    <div><b id="ref-days"></b><span>Дней вам</span></div>
+  </div>
+  <input id="ref-link" aria-label="Ваша ссылка для друзей" readonly hidden>
+  <button class="btn" id="ref-share" hidden>Пригласить друга</button>
+  <button class="btn ghost" id="ref-copy" hidden>Скопировать ссылку</button>
+  <p class="ref-note" id="ref-status">Откройте бота и отправьте /refs, чтобы получить персональную ссылку.</p>
+  <button class="btn ghost" id="ref-refresh" hidden>Обновить через бота</button>
+  <details class="faq"><summary>Как получить бонус?</summary>
+    <p>Друг должен перейти по вашей ссылке и нажать «Старт» до оформления счёта. Учитывается первое приглашение. За каждого друга бонус начисляется один раз. Пробный доступ и повторные оплаты не учитываются.</p>
+  </details>
+</section>
 <nav>
   <button class="on" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg></button>
   <button data-v="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   <button data-v="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.4a7 7 0 0111.6 0"/></svg></button>
+  <button data-v="refs" aria-label="Рефералы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C12 3 6 1 6 5q0 3 6 3c0-5 6-7 6-3q0 3-6 3"/></svg><small>Рефералы</small></button>
   <button data-v="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg></button>
 </nav>
 <div class="toast" id="toast"></div>
@@ -216,6 +255,43 @@ function render() {
   $('k-link').textContent = D.l || 'ключа пока нет';
 }
 
+function renderRefs() {
+  const ref = D.ref, bot = D.b;
+  if (!/^[a-zA-Z0-9_]{5,32}$/.test(bot || '')) return;
+  const base = 'https://t.me/'+bot+'?start=';
+  const launch = url => {
+    if (tg?.openTelegramLink) tg.openTelegramLink(url);
+    else window.location.href = url;
+  };
+  $('ref-refresh').hidden = false;
+  $('ref-refresh').onclick = () => launch(base+'refs');
+  if (!ref || !/^[a-zA-Z0-9_-]{22}$/.test(ref.token || '')) return;
+  const link = base+'ref_'+ref.token;
+  $('ref-total').textContent = ref.total;
+  $('ref-paid').textContent = ref.paid;
+  $('ref-days').textContent = '+'+(ref.paid*7);
+  const field = $('ref-link');
+  field.value = link;
+  field.onclick = () => field.select();
+  for (const id of ['ref-stats','ref-link','ref-share','ref-copy']) $(id).hidden = false;
+  $('ref-status').textContent = (D.paused ? 'Оплата пока отключена. Приглашения сохраняются. ' : '') +
+    'Статистика на момент выдачи ссылки на приложение. Для обновления откройте его из нового сообщения бота.';
+  $('ref-share').onclick = () => {
+    haptic();
+    const text = 'Попробуй Evermore VPN. После первой оплаты мы оба получим по 7 дней бесплатно!';
+    launch('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));
+  };
+  $('ref-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(link); }
+    catch {
+      field.focus(); field.select();
+      try { if (!document.execCommand('copy')) throw Error(); }
+      catch { return toast('Скопируйте выделенную ссылку'); }
+    }
+    toast('Ссылка скопирована');
+  };
+}
+renderRefs();
 function go(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
