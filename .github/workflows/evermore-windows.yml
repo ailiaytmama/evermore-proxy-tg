@@ -1,0 +1,47 @@
+name: Evermore Windows
+on:
+  push:
+    branches: [main]
+    tags: ['pc-v*']
+    paths:
+      - 'windows/**'
+      - '.github/workflows/evermore-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python windows/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Evermore-Windows-x64
+          path: windows/dist/Evermore-Windows-x64-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pc-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Evermore-Windows-x64
+      - name: Publish Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Evermore-Windows-x64-*.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "Evermore Windows ${GITHUB_REF_NAME#pc-v}" \
+            --notes "Windows 10/11 x64. Распакуйте архив полностью и запустите Evermore.exe."
