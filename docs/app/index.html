@@ -42,13 +42,11 @@ h1{font-size:30px;margin:6px 0 8px;text-align:center;letter-spacing:-.5px}
 .pulse{position:absolute;width:150px;height:150px;pointer-events:none;--lag:0s}
 .pulse.b{--lag:1.5s}
 .pulse::before{content:"";position:absolute;inset:0;box-sizing:border-box;border:2px solid var(--blue);border-radius:50%;opacity:0;animation:pulse 3s ease-out var(--lag) infinite}
-.ev-face{position:absolute;left:50%;top:50%;width:var(--size);height:var(--size);display:grid;place-items:center;overflow:hidden;border-radius:50%;border:1.5px solid #fff9;background:linear-gradient(145deg,#76aaff,#8460df);box-shadow:0 0 0 3px #8caaff25,0 0 14px #789bff70;color:white;font:bold 13px system-ui;opacity:0;animation:evFly 3s ease-out var(--lag) infinite,evFade 3s linear var(--lag) infinite}
+.ev-stream{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ev-stream span{position:absolute;left:50%;top:50%;width:var(--size);height:var(--size);display:grid;place-items:center;opacity:0}
+.ev-face{overflow:hidden;border-radius:50%;border:1.5px solid #fff9;background:linear-gradient(145deg,#76aaff,#8460df);box-shadow:0 0 0 3px #8caaff25,0 0 14px #789bff70;color:white;font:bold 13px system-ui}
 .ev-face img{width:100%;height:100%;object-fit:cover}
-@keyframes evFly{
-  from{transform:translate(-50%,-50%) rotate(var(--a)) translateX(75px) rotate(calc(-1 * var(--a))) scale(.55)}
-  to{transform:translate(-50%,-50%) rotate(var(--z)) translateX(232.5px) rotate(calc(-1 * var(--z))) scale(1.15)}
-}
-@keyframes evFade{0%,82%,100%{opacity:0}14%{opacity:.68}42%{opacity:.46}65%{opacity:.18}}
+.ev-emoji{font:calc(var(--size) * .81)/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;text-shadow:0 0 10px #8caaff55}
 @media(prefers-reduced-motion:reduce){#v-home .pulse{display:none!important}}
 @keyframes pulse{0%{transform:scale(1);opacity:.45}100%{transform:scale(3.1);opacity:0}}
 .orb{position:relative;width:132px;height:132px;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -274,34 +272,82 @@ function confetti() {
   try { tg.HapticFeedback.notificationOccurred('success'); } catch(e){}
 }
 render();
-function avatarWaves() {
+function avatarStream() {
+  const home = $('v-home'), orb = $('orb');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  if (!Element.prototype.animate) return;
+  const layer = document.createElement('div');
+  layer.className = 'ev-stream';
+  layer.setAttribute('aria-hidden','true');
+  orb.before(layer);
   const u = tg?.initDataUnsafe?.user;
   const name = u?.first_name ? [u.first_name,u.last_name] : String(D.n || 'E').split(' ');
   const initials = name.filter(Boolean).slice(0,2).map(s => Array.from(s)[0]).join('').toUpperCase() || 'E';
-  const waves = [[-132,-16,105],[-66,44,164]];
-  const sizes = [[44,36,40],[38,46,34]];
-  const faces = [];
-  waves.forEach((angles,j) => {
-    const ring = document.getElementById('p'+(j+1));
-    ring.setAttribute('aria-hidden','true');
-    angles.forEach((a,k) => {
-      const el = document.createElement('span');
-      el.className = 'ev-face';
-      el.style.cssText = '--a:'+a+'deg;--z:'+(a+(j ? -13 : 13))+'deg;--size:'+sizes[j][k]+'px';
-      el.textContent = initials;
-      ring.append(el);
-      faces.push(el);
+  const random = (lo,hi) => lo + Math.random() * (hi-lo);
+  const emojis = ['💀','🥶','🔥'];
+  let photo, loading = false, timer, lastAngle = 0;
+  function launch(symbol, delay, w, h) {
+    const el = document.createElement('span');
+    const size = Math.round(random(26,47));
+    el.className = symbol ? 'ev-emoji' : 'ev-face';
+    el.style.setProperty('--size',size+'px');
+    if (!symbol && photo) el.append(photo.cloneNode());
+    else el.textContent = symbol || initials;
+    layer.append(el);
+    // Keep consecutive launches apart, with a different arc on each flight.
+    const angle = lastAngle = (lastAngle + random(51,309)) % 360;
+    const bend = random(-37,37), tilt = symbol ? random(-28,28) : random(-9,9);
+    const end = (angle+bend)*Math.PI/180;
+    const edge = Math.min(w/Math.abs(Math.cos(end)),h/Math.abs(Math.sin(end)));
+    const distance = Math.min(edge+size/3,random(158,255));
+    const frames = [0,.18,.52,1].map((t,i) => {
+      const p = 1-Math.pow(1-t,1.45);
+      const a = angle+bend*p, r = 57+(distance-57)*p;
+      return {
+        offset:t, opacity:[0,symbol ? .87 : .72,.52,0][i],
+        transform:'translate(-50%,-50%) rotate('+a+'deg) translateX('+r+'px) rotate('+(tilt*p-a)+'deg) scale('+[.42,.88,1,1.08][i]+')'
+      };
     });
-  });
-  if (u?.photo_url?.startsWith('https://') && D.e > Date.now()/1000 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const pic = new Image();
-    pic.alt = '';
-    pic.referrerPolicy = 'no-referrer';
-    pic.onload = () => faces.forEach(el => el.replaceChildren(pic.cloneNode()));
-    pic.src = u.photo_url;
+    const anim = el.animate(frames,{duration:random(1150,1950),delay});
+    anim.onfinish = anim.oncancel = () => el.remove();
   }
+  function tick() {
+    timer = null;
+    if (document.hidden || reduce.matches || !home.classList.contains('on') || !(D.e>Date.now()/1000)) {
+      layer.replaceChildren();
+      return;
+    }
+    if (!loading && u?.photo_url?.startsWith('https://')) {
+      loading = true;
+      const pic = new Image();
+      pic.alt = '';
+      pic.referrerPolicy = 'no-referrer';
+      pic.onload = () => { photo = pic; };
+      pic.src = u.photo_url;
+    }
+    const n = Math.floor(random(5,8));
+    const avatars = Math.floor(random(2,n-1));
+    const mix = Array(avatars).fill(null);
+    const start = Math.floor(random(0,3));
+    while (mix.length<n) mix.push(emojis[(start+mix.length)%3]);
+    for (let i=n-1;i>0;i--) {
+      const j = Math.floor(random(0,i+1));
+      [mix[i],mix[j]] = [mix[j],mix[i]];
+    }
+    const w=layer.clientWidth/2, h=layer.clientHeight/2;
+    mix.forEach((s,i) => launch(s,(i+random(.04,.89))*1000/n,w,h));
+    timer=setTimeout(tick,1000);
+  }
+  function refresh() {
+    clearTimeout(timer);
+    tick();
+  }
+  new MutationObserver(refresh).observe(home,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('visibilitychange',refresh);
+  reduce.addEventListener?.('change',refresh);
+  tick();
 }
-avatarWaves();
+avatarStream();
 </script>
 </body>
 </html>
