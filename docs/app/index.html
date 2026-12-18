@@ -151,7 +151,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 <section class="view" id="v-setup">
   <div class="platform">
     <button id="android-mode" onclick="selectMode(false)">Android</button>
-    <button id="happ-mode" onclick="selectMode(true)">ПК · HAPP</button>
+    <button id="happ-mode" onclick="selectMode(true)">HAPP</button>
   </div>
   <div class="steps" id="dots"><i></i><i></i><i></i></div>
   <h1 id="s-title"></h1>
@@ -171,13 +171,13 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <div class="card">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
     <h2>Ваш личный ключ</h2>
-    <p>Не передавайте ключ другим. Для подключения на ПК откройте эту вкладку в Telegram на компьютере.</p>
+    <p>Не передавайте ключ другим. Для HAPP на телефоне и компьютере используйте одну личную ссылку.</p>
   </div>
   <div class="row" onclick="openApk()"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><div><b>Android</b><small>Evermore VPN — скачать APK</small></div></div>
-  <div class="row" onclick="go('setup',true)"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>Windows · HAPP</b><small>Установить и подключить на ПК →</small></div></div>
+  <div class="row" onclick="go('setup',true)"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>HAPP · Телефон и ПК</b><small>Установить и подключить на ПК →</small></div></div>
   <div style="flex:1"></div>
-  <p class="sub" id="happ-help">В HAPP нажмите «+» → «Вставить из буфера обмена». Поле «URL подписки» оставьте пустым.</p>
-  <button class="btn" onclick="copyKey(true)">Скопировать для HAPP</button>
+  <p class="sub" id="happ-help">Для ссылки подписки отправьте боту /happ или заново откройте приложение через /start. Здесь пока доступен только ключ сервера.</p>
+  <button class="btn" id="happ-copy" onclick="copyKey(true)">Скопировать ключ VMess</button>
   <details class="faq" id="happ-fields" ontoggle="manualFields(this)">
     <summary>Ошибка импорта? Ввести вручную</summary>
     <p>В HAPP нажмите «+» → «Ручной ввод» → VMess. Нажмите на строку ниже, чтобы скопировать значение. После заполнения полей нажмите «Готово». Не отправляйте UUID другим людям.</p>
@@ -196,7 +196,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <details class="faq"><summary>VPN включён, но ничего не грузит</summary><p>Выключите и включите VPN кнопкой в приложении. Если не помогло — откройте «Журнал» в Evermore VPN, нажмите копирование и пришлите текст в поддержку.</p></details>
   <details class="faq"><summary>Где взять ключ?</summary><p>Вкладка «Ключ» внизу — там ваша ссылка и кнопка копирования. Или отправьте боту команду /key.</p></details>
   <details class="faq"><summary>Как продлить подписку?</summary><p>На главной нажмите «Продлить подписку» — бот покажет реквизиты СБП. После перевода нажмите «Я оплатил», и подписка продлится после проверки.</p></details>
-  <details class="faq"><summary>Работает ли на iPhone?</summary><p>На iPhone можно импортировать ключ через HAPP. Во вкладке «Ключ» нажмите «Скопировать для HAPP», затем в HAPP нажмите «+» и выберите импорт из буфера обмена.</p></details>
+  <details class="faq"><summary>Работает ли на iPhone?</summary><p>Да. В боте отправьте /happ, скопируйте личную ссылку HTTPS и импортируйте её через «+» в HAPP.</p></details>
   <button class="btn" onclick="support()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg>Написать в поддержку</button>
 </section>
 
@@ -313,7 +313,26 @@ function renderRefs() {
   };
 }
 renderRefs();
-let useHapp = /Windows NT/i.test(navigator.userAgent);
+function getSubscription(data) {
+  if (!data || !data.l || !data.sub) return '';
+  try {
+    const source = new URL(data.l), dest = new URL(data.sub);
+    if (source.protocol !== 'vmess:' || dest.protocol !== 'https:' ||
+        dest.hostname !== source.hostname || dest.port !== '9443' ||
+        !/^\/sub\/[0-9a-f]{64}$/.test(dest.pathname) ||
+        data.sub !== dest.origin+dest.pathname) return '';
+    return data.sub;
+  } catch { return ''; }
+}
+const subscription = getSubscription(D);
+const happInstructions = 'Скопируйте ссылку. В HAPP нажмите «+» → «Из буфера обмена» или вставьте её в поле «URL подписки».';
+const happLabel = 'Скопировать ссылку HAPP';
+if (subscription) {
+  $('happ-help').textContent = happInstructions;
+  $('happ-copy').textContent = happLabel;
+}
+const isWindows = /Windows NT/i.test(navigator.userAgent);
+let useHapp = Boolean(subscription) || isWindows || /iPhone|iPad/i.test(navigator.userAgent);
 function selectMode(value) {
   useHapp = value;
   $('android-mode').setAttribute('aria-pressed', String(!value));
@@ -379,6 +398,7 @@ function happKey(raw) {
   return 'vmess://' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(profile))));
 }
 async function copyKey(happ=false) {
+  if (happ && subscription) return writeValue(subscription,'Ссылка подписки скопирована');
   if (!D.l) { toast('Нет ключа. Запросите /key у бота'); return; }
   let value = D.l;
   try { if (happ) value = happKey(value.trim()); }
@@ -411,10 +431,14 @@ const STEPS = [
     main: ['Завершить настройку', () => go('home')], next: null },
 ];
 const HAPP_STEPS = [
-  { t: 'HAPP для Windows', s: 'Установите HAPP на ПК и вернитесь сюда.<br>Если он уже есть, переходите к ключу.', i: ICON.dl,
-    main: ['Скачать HAPP · Windows x64', () => openExternal('https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe')], next: 'HAPP установлен →' },
+  isWindows ? { t: 'HAPP для Windows', s: 'Установите HAPP на ПК и вернитесь сюда.<br>Если он уже есть, переходите к ключу.', i: ICON.dl,
+    main: ['Скачать HAPP · Windows x64', () => openExternal('https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe')], next: 'HAPP установлен →' } :
+  { t: 'Установите HAPP', s: 'Выберите версию для своего устройства.<br>Если HAPP уже установлен, переходите дальше.', i: ICON.dl,
+    main: ['Сайт HAPP', () => openExternal('https://happ.info/')], next: 'HAPP установлен →' },
+  subscription ? { t: 'Ссылка подписки', s: happInstructions, i: ICON.key,
+    main: [happLabel, () => copyKey(true)], next: 'Подписка добавлена →' } :
   { t: 'Добавьте ключ', s: 'В HAPP нажмите «+» → «Вставить из буфера обмена».<br>Это ключ сервера, поле «URL подписки» не подходит.', i: ICON.key,
-    main: ['Скопировать для HAPP', () => copyKey(true)], next: 'Ключ добавлен →' },
+    main: ['Скопировать ключ VMess', () => copyKey(true)], next: 'Ключ добавлен →' },
   { t: 'Подключите VPN', s: 'В HAPP выберите профиль Evermore VPN<br>и нажмите кнопку подключения.', i: ICON.ok,
     main: ['На главную', () => go('home')], next: null }
 ];

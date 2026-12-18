@@ -171,6 +171,20 @@ def bot_username():
 
 
 # ───────────────────────── VPN ─────────────────────────
+def happ_subscription(u):
+    import hashlib, ipaddress, uuid
+    if not active(u) or not u["uuid"] or not os.path.isfile(os.path.join(DIR, "happ.enabled")):
+        return ""
+    try:
+        if uuid.UUID(u["uuid"]).version != 4:
+            return ""
+        ip = ipaddress.IPv4Address(read(os.path.join(DIR, "ip")))
+    except ValueError:
+        return ""
+    token = hashlib.sha256(("evermore-happ-v1:" + u["uuid"]).encode()).hexdigest()
+    return f"https://{ip}:9443/sub/{token}"
+
+
 def vpn_link(uid_str):
     ip = read(os.path.join(DIR, "ip"))
     path = urllib.parse.quote(read(os.path.join(DIR, "ws.path"), "/"), safe="")
@@ -263,6 +277,7 @@ def webapp_url(u):
         "n": u["name"] or "",
         "e": u["expires"],
         "l": vpn_link(u["uuid"]) if u["uuid"] else "",
+        "sub": happ_subscription(u),
         "a": apk_url(),
         "b": bot_username(),
         "s": support_url(),
@@ -837,7 +852,7 @@ def on_message(m):
             send(chat, "Неверный код.")
         return
 
-    if is_admin(chat) and cmd and cmd not in ("/start", "/key", "/pay", "/help"):
+    if is_admin(chat) and cmd and cmd not in ("/start", "/happ", "/key", "/pay", "/help"):
         admin(chat, cmd, args, text)
         return
 
@@ -864,6 +879,16 @@ def on_message(m):
         set_menu(u)
         return
 
+    if cmd == "/happ":
+        link = happ_subscription(u)
+        if not link:
+            send(chat, "Подписка HAPP пока недоступна. Обратитесь в поддержку.")
+            return
+        send(chat, "🔐 <b>Подписка HAPP для телефона и ПК</b>\n\n"
+             f"<code>{esc(link)}</code>\n\n"
+             "Скопируйте только адрес https:// и добавьте в HAPP через «+» → «Из буфера обмена». "
+             "Выберите Evermore VPN. Не передавайте ссылку другим людям.")
+        return
     if cmd == "/key":
         send(chat, f"🔑 Ваш ключ (вставьте в Evermore VPN → «Ссылка»):\n\n<code>{esc(vpn_link(u['uuid']))}</code>")
     elif cmd == "/pay":
@@ -938,6 +963,8 @@ def main():
     tg("setMyCommands", commands=[
         {"command": "start", "description": "Главное меню"},
         {"command": "key", "description": "Мой ключ"},
+        *([{"command": "happ", "description": "Подписка HAPP для телефона и ПК"}]
+          if os.path.isfile(os.path.join(DIR, "happ.enabled")) else []),
         {"command": "refs", "description": "Рефералы"},
         *([{"command":"pay","description":"Продлить подписку"}] if PAYMENTS else []),
     ])
@@ -963,3 +990,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
