@@ -36,7 +36,7 @@ def export(base=BASE, target=DATA, meter=None):
         if uuid.UUID(key).version != 4:
             continue
         token = hashlib.sha256(('evermore-happ-v1:'+key).encode()).hexdigest()
-        cfg = dict(v='2', ps='Evermore VPN', add=ip, port='80', id=key, aid='0',
+        cfg = dict(v='2', ps='🇸🇪 Швеция', add=ip, port='80', id=key, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
         line = b'vmess://' + base64.b64encode(json.dumps(cfg).encode())
         usage = totals.get(hashlib.sha256(key.encode()).hexdigest(), [0,0])
