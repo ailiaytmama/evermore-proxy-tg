@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sqlite3
 import ssl
+import socket
 import sys
 import time
 import uuid
@@ -29,22 +30,59 @@ def export(base=BASE, target=DATA, meter=None):
     path = (base/'ws.path').read_text().strip()
     if not path.startswith('/') or not path.isprintable():
         raise ValueError('invalid WS path')
-    with sqlite3.connect((base/'bot.db').as_uri()+'?mode=ro', uri=True) as db:
-        records = db.execute('SELECT uuid, expires FROM users WHERE uuid IS NOT NULL AND expires > ?', (time.time(),)).fetchall()
+    protected = (base/'devices.enabled').exists()
     profiles = {}
-    for key, expiry in records:
-        if uuid.UUID(key).version != 4:
-            continue
-        token = hashlib.sha256(('evermore-happ-v1:'+key).encode()).hexdigest()
-        cfg = dict(v='2', ps='🇸🇪 Швеция', add=ip, port='80', id=key, aid='0',
+    now=int(time.time())
+    def profile(client):
+        cfg = dict(v='2', ps='🇸🇪 Швеция', add=ip, port='80', id=client, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
         line = b'vmess://' + base64.b64encode(json.dumps(cfg).encode())
-        usage = totals.get(hashlib.sha256(key.encode()).hexdigest(), [0,0])
-        profiles[token] = [int(expiry), base64.b64encode(line).decode(), *usage]
+        return base64.b64encode(line).decode()
+    with sqlite3.connect((base/'bot.db').as_uri()+'?mode=ro', uri=True) as db:
+        db.execute('BEGIN')
+        records=db.execute("SELECT id,uuid,expires FROM users WHERE uuid IS NOT NULL AND expires>?",(now,)).fetchall()
+        for uid,key,expiry in records:
+            if uuid.UUID(key).version != 4:
+                continue
+            token = hashlib.sha256(('evermore-happ-v1:'+key).encode()).hexdigest()
+            usage = list(totals.get(hashlib.sha256(key.encode()).hexdigest(),[0,0]))
+            if not protected:
+                profiles[token]=[int(expiry),profile(key),*usage]
+                continue
+            access={}
+            ends=[r[0] for r in db.execute('SELECT until_ts FROM device_terms WHERE uid=? AND until_ts>? ORDER BY until_ts DESC',(uid,now))]
+            deadlines=[expiry,expiry]+ends
+            for hw,client,retired in db.execute('SELECT fingerprint,key,retired FROM bindings WHERE uid=? ORDER BY id',(uid,)):
+                counters=totals.get(hashlib.sha256(client.encode()).hexdigest(),[0,0])
+                usage=[a+b for a,b in zip(usage,counters)]
+                if not retired and deadlines:
+                    until=min(expiry,deadlines.pop(0))
+                    if hw!='native':
+                        access[hw]=[until,profile(client)]
+            profiles[token]=[int(expiry),access,*usage]
     tmp = target.with_suffix('.tmp')
     tmp.write_text(json.dumps(profiles))
     tmp.chmod(0o640)
     tmp.replace(target)
+
+
+DEVICE_SOCKET='/run/evermore-devices.sock'
+
+
+def authorize(headers,token,access):
+    hw=headers.get('X-HWID','').strip()
+    if not re.fullmatch(r'[a-zA-Z0-9_=:.-]{8,160}',hw):
+        return None
+    fingerprint=hashlib.sha256((token+':'+hw).encode()).hexdigest()
+    item=access.get(fingerprint)
+    if item and item[0]>time.time():
+        return item[1]
+    platform=next((x for x in ('Android','iOS','Windows','macOS','Linux')
+                   if x.lower()==headers.get('X-Device-OS','').strip().lower()),'HAPP')
+    with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.3)
+        sock.sendto(f'{token} {fingerprint} {platform}'.encode(),DEVICE_SOCKET)
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,14 +101,21 @@ class Handler(BaseHTTPRequestHandler):
                 if record and record[0] > time.time():
                     expires, feed = record[:2]
                     upload, download = record[2:4] if len(record)>=4 else (0,0)
-                    status, body = 200, feed.encode()
+                    if isinstance(feed,dict):
+                        feed=authorize(self.headers,self.path[5:],feed)
+                    if feed:
+                        status, body = 200, feed.encode()
+                    else:
+                        status,expires=403,0
         except (ValueError, OSError):
             status = 503
         self.send_response(status)
+        if status==403:
+            self.send_header('X-Hwid-Limit','true')
         self.send_header('Cache-Control', 'private, no-store')
         self.send_header('Content-Type', 'text/plain; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
-        if expires:
+        if expires and status==200:
             self.send_header('Profile-Title', 'Evermore VPN')
             self.send_header('Profile-Update-Interval', '6')
             self.send_header('Subscription-Userinfo', f'upload={upload}; download={download}; total=0; expire={expires}')
