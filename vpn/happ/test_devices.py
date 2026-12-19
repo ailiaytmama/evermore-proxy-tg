@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
     b['incoming'](token,'a'*64,'iOS')
     assert len(b['bound'](10))==3
     assert master not in (root/'clients.json').read_text()
-    assert json.loads(base64.b64decode(base64.b64decode(first)[8:]))['ps']=='🇱🇹 Литва'
+    assert json.loads(base64.b64decode(base64.b64decode(first)[8:]))['ps']=='🇫🇮 Финляндия'
     b['set_kv']('card','TEST')
     def callback(s):
         b['on_callback']({'id':'q','from':{'id':10,'first_name':'Owner'},'message':{'chat':{'id':10},'message_id':9},'data':s})

@@ -34,7 +34,7 @@ def export(base=BASE, target=DATA, meter=None):
     profiles = {}
     now=int(time.time())
     def profile(client):
-        cfg = dict(v='2', ps='🇱🇹 Литва', add=ip, port='80', id=client, aid='0',
+        cfg = dict(v='2', ps='🇫🇮 Финляндия', add=ip, port='80', id=client, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
         line = b'vmess://' + base64.b64encode(json.dumps(cfg).encode())
         return base64.b64encode(line).decode()
