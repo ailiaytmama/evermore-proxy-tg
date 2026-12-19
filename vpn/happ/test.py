@@ -1,7 +1,7 @@
 """Integration test with isolated DB and TLS on loopback. No Telegram requests."""
 import os, ssl, threading, uuid, base64, json, sqlite3, http.client, time, tempfile, subprocess, runpy
 from pathlib import Path
-import server
+import server, meter
 
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
@@ -26,12 +26,26 @@ with tempfile.TemporaryDirectory() as temp:
         '-out',cert,'-keyout',key],check=True,stderr=subprocess.DEVNULL)
     srv=server.serve(cert,key,('127.0.0.1',0))
     threading.Thread(target=srv.serve_forever,daemon=True).start()
+    ident=meter.label(user['uuid'])
+    def counting(epoch,up,down):
+        counters={'stat':[
+            {'name':f'user>>>{ident}@evermore.invalid>>>traffic>>>uplink','value':str(up)},
+            {'name':f'user>>>{ident}@evermore.invalid>>>traffic>>>downlink','value':down},
+            {'name':'user>>>'+('b'*64)+'@evermore.invalid>>>traffic>>>downlink','value':12345}]}
+        return meter.collect(root/'usage.db',lambda:(epoch,counters),True)
+    assert counting('a',100,200)[ident]==[100,200]
+    assert counting('a',100,200)[ident]==[100,200]
+    assert counting('a',150,500)[ident]==[150,500]
+    assert counting('b',10,800)[ident]==[160,1300]
+    server.export(root,server.DATA,{'collect':lambda:counting('b',10,800)})
     def get(path,status=200,method='GET'):
         with_context=ssl.create_default_context(cafile=str(cert))
         c=http.client.HTTPSConnection(*srv.server_address,context=with_context,timeout=4)
         c.request(method,path)
         r=c.getresponse()
         assert r.status==status,(r.status,status)
+        if method=='HEAD':
+            assert r.getheader('Subscription-Userinfo')==f"upload=160; download=1300; total=0; expire={user['expires']}"
         body=r.read()
         c.close()
         return body

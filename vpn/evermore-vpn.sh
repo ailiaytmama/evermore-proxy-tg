@@ -352,6 +352,10 @@ c = {
 }
 json.dump(c, open(sys.argv[1], "w"), indent=2)
 PY
+  if [ -f /opt/evermore-happ/meter.py ]; then
+    python3 -I /opt/evermore-happ/meter.py configure "$DIR/xray.json"
+    python3 -I /opt/evermore-happ/meter.py collect || echo "HAPP: final stats snapshot failed" >&2
+  fi
   chmod 644 "$DIR/xray.json"
   docker rm -f evermore-xray >/dev/null 2>&1 || true
   local extra=""
@@ -584,3 +588,4 @@ case "${1:-}" in
   uninstall) cmd_uninstall;;
   *) banner; sed -n '2,25p' "$0";;
 esac
+

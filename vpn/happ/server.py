@@ -18,7 +18,13 @@ BASE = Path('/etc/evermore')
 DATA = Path('/run/evermore-happ/profiles.json')
 
 
-def export(base=BASE, target=DATA):
+def export(base=BASE, target=DATA, meter=None):
+    totals = {}
+    if meter:
+        try:
+            totals = meter['collect']()
+        except (sqlite3.Error, OSError):
+            print('HAPP: usage storage unavailable', file=sys.stderr)
     ip = str(ipaddress.IPv4Address((base/'ip').read_text().strip()))
     path = (base/'ws.path').read_text().strip()
     if not path.startswith('/') or not path.isprintable():
@@ -33,7 +39,8 @@ def export(base=BASE, target=DATA):
         cfg = dict(v='2', ps='Evermore VPN', add=ip, port='80', id=key, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
         line = b'vmess://' + base64.b64encode(json.dumps(cfg).encode())
-        profiles[token] = [int(expiry), base64.b64encode(line).decode()]
+        usage = totals.get(hashlib.sha256(key.encode()).hexdigest(), [0,0])
+        profiles[token] = [int(expiry), base64.b64encode(line).decode(), *usage]
     tmp = target.with_suffix('.tmp')
     tmp.write_text(json.dumps(profiles))
     tmp.chmod(0o640)
@@ -54,7 +61,8 @@ class Handler(BaseHTTPRequestHandler):
             elif re.fullmatch('/sub/[0-9a-f]{64}', self.path):
                 record = json.loads(DATA.read_text()).get(self.path[5:])
                 if record and record[0] > time.time():
-                    expires, feed = record
+                    expires, feed = record[:2]
+                    upload, download = record[2:4] if len(record)>=4 else (0,0)
                     status, body = 200, feed.encode()
         except (ValueError, OSError):
             status = 503
@@ -65,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if expires:
             self.send_header('Profile-Title', 'Evermore VPN')
             self.send_header('Profile-Update-Interval', '6')
-            self.send_header('Subscription-Userinfo', f'upload=0; download=0; total=0; expire={expires}')
+            self.send_header('Subscription-Userinfo', f'upload={upload}; download={download}; total=0; expire={expires}')
         self.end_headers()
         if self.command == 'GET':
             self.wfile.write(body)
@@ -103,7 +111,10 @@ def serve(cert, key, addr=('0.0.0.0', 9443)):
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['export']:
-        export()
+        import runpy
+        script = Path(__file__).with_name('meter.py')
+        meter = runpy.run_path(str(script)) if script.exists() else None
+        export(meter=meter)
     else:
         cred = Path(os.environ['CREDENTIALS_DIRECTORY'])
         serve(cred/'cert', cred/'key').serve_forever()

@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 [[ $EUID == 0 ]] || { echo 'Запустите от root'; exit 1; }
 cd "$(dirname "$0")"
+source_dir=$PWD
 umask 022
 exec 9>/run/evermore-happ-install.lock
 flock -n 9
@@ -118,5 +119,6 @@ systemctl restart evermore-bot
 sleep 5
 systemctl is-active --quiet evermore-bot
 trap - ERR
+bash "$source_dir/enable-meter.sh"
 echo "HAPP OK   https://$ip:9443/health"
 echo 'Откройте /happ в боте. Для мини-приложения отправьте /start.'

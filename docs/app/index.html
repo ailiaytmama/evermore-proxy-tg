@@ -74,12 +74,6 @@ h1{font-size:30px;margin:6px 0 8px;text-align:center;letter-spacing:-.5px}
 .row .ico{width:46px;height:46px;border-radius:15px}
 .row b{display:block;font-size:16px}
 .row small{color:var(--dim);font-size:13.5px}
-.key{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--rim);border-radius:22px;padding:12px 12px 12px 18px;box-shadow:var(--shadow)}
-.key div{flex:1;min-width:0}
-.key code{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,monospace}
-.key small{color:var(--dim)}
-.key button{flex:none;width:52px;height:52px;border-radius:16px;border:0;background:var(--chip);color:var(--blue);cursor:pointer}
-.key button svg{width:24px;height:24px}
 .faq{border-radius:20px;background:var(--card);border:1px solid var(--rim);margin-bottom:10px;overflow:hidden}
 .faq summary{list-style:none;padding:16px 18px;font-weight:600;cursor:pointer;display:flex;justify-content:space-between}
 .faq summary::after{content:"+";color:var(--blue);font-size:20px;line-height:1}
@@ -122,11 +116,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 .platform button{flex:1;background:none;color:var(--dim);border:0;border-radius:14px;padding:11px 4px;cursor:pointer;font:inherit;font-weight:600}
 .platform button[aria-pressed=true]{background:linear-gradient(110deg,var(--blue),var(--violet));color:white}
 #s-stage{min-height:180px;overflow:hidden}
-#happ-help,#happ-fields{flex:none}
-#happ-help{margin:0 0 12px}
-#happ-values{padding:0 16px 14px}
-#happ-values button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:11px 0;border:0;border-top:1px solid var(--rim);background:none;color:var(--text);font:inherit;cursor:pointer}
-#happ-values code{color:var(--blue);overflow-wrap:anywhere;min-width:0;text-align:right}
+#happ-help{flex:none;margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -150,7 +140,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 <!-- Установка -->
 <section class="view" id="v-setup">
   <div class="platform">
-    <button id="android-mode" onclick="selectMode(false)">Android</button>
+    <button id="android-mode" onclick="selectMode(false)">Evermore Android</button>
     <button id="happ-mode" onclick="selectMode(true)">HAPP</button>
   </div>
   <div class="steps" id="dots"><i></i><i></i><i></i></div>
@@ -163,7 +153,6 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   </div>
   <button class="btn" id="s-main"></button>
   <button class="btn ghost" id="s-next"></button>
-  <button class="btn ghost" id="s-manual" style="display:none" onclick="go('key'); $('happ-fields').open=true">Ввести данные вручную</button>
 </section>
 
 <!-- Ключ -->
@@ -176,14 +165,8 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <div class="row" onclick="openApk()"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><div><b>Android</b><small>Evermore VPN — скачать APK</small></div></div>
   <div class="row" onclick="go('setup',true)"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>HAPP · Телефон и ПК</b><small>Установить и подключить на ПК →</small></div></div>
   <div style="flex:1"></div>
-  <p class="sub" id="happ-help">Для ссылки подписки отправьте боту /happ или заново откройте приложение через /start. Здесь пока доступен только ключ сервера.</p>
-  <button class="btn" id="happ-copy" onclick="copyKey(true)">Скопировать ключ VMess</button>
-  <details class="faq" id="happ-fields" ontoggle="manualFields(this)">
-    <summary>Ошибка импорта? Ввести вручную</summary>
-    <p>В HAPP нажмите «+» → «Ручной ввод» → VMess. Нажмите на строку ниже, чтобы скопировать значение. После заполнения полей нажмите «Готово». Не отправляйте UUID другим людям.</p>
-    <div id="happ-values"></div>
-  </details>
-  <div class="key"><div><code id="k-link"></code><small>Исходный ключ · Evermore Android</small></div><button onclick="copyKey()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="3"/><path d="M5 15V5a2 2 0 012-2h10"/></svg></button></div>
+  <p class="sub" id="happ-help">В HAPP добавьте подписку через «+» → «Из буфера обмена». Срок и трафик появятся в карточке подписки.</p>
+  <button class="btn" id="happ-copy" onclick="copySubscription()">Скопировать ссылку HAPP</button>
 </section>
 
 <!-- Поддержка -->
@@ -194,7 +177,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <p>Ответы на частые вопросы — или напишите напрямую, поможем.</p>
   </div>
   <details class="faq"><summary>VPN включён, но ничего не грузит</summary><p>Выключите и включите VPN кнопкой в приложении. Если не помогло — откройте «Журнал» в Evermore VPN, нажмите копирование и пришлите текст в поддержку.</p></details>
-  <details class="faq"><summary>Где взять ключ?</summary><p>Вкладка «Ключ» внизу — там ваша ссылка и кнопка копирования. Или отправьте боту команду /key.</p></details>
+  <details class="faq"><summary>Где взять подписку?</summary><p>Во вкладке «Ключ» нажмите «Скопировать ссылку HAPP» или отправьте боту /happ. Команда /key предназначена только для Evermore Android.</p></details>
   <details class="faq"><summary>Как продлить подписку?</summary><p>На главной нажмите «Продлить подписку» — бот покажет реквизиты СБП. После перевода нажмите «Я оплатил», и подписка продлится после проверки.</p></details>
   <details class="faq"><summary>Работает ли на iPhone?</summary><p>Да. В боте отправьте /happ, скопируйте личную ссылку HTTPS и импортируйте её через «+» в HAPP.</p></details>
   <button class="btn" onclick="support()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg>Написать в поддержку</button>
@@ -273,7 +256,7 @@ function render() {
   $('state').classList.toggle('bad', !on);
   $('hello').textContent = D.n ? ('👋 ' + D.n.split(' ')[0]) : 'Evermore';
   $('price').textContent = D.p ? `от ${D.p} ₽` : '';
-  $('k-link').textContent = D.l || 'ключа пока нет';
+
 }
 
 function renderRefs() {
@@ -313,26 +296,31 @@ function renderRefs() {
   };
 }
 renderRefs();
-function getSubscription(data) {
-  if (!data || !data.l || !data.sub) return '';
-  try {
-    const source = new URL(data.l), dest = new URL(data.sub);
-    if (source.protocol !== 'vmess:' || dest.protocol !== 'https:' ||
-        dest.hostname !== source.hostname || dest.port !== '9443' ||
-        !/^\/sub\/[0-9a-f]{64}$/.test(dest.pathname) ||
-        data.sub !== dest.origin+dest.pathname) return '';
-    return data.sub;
-  } catch { return ''; }
+async function getSubscription(data) {
+  if (!data || !data.l) return '';
+  const src = new URL(data.l);
+  if (src.protocol !== 'vmess:' || !/^\d{1,3}(\.\d{1,3}){3}$/.test(src.hostname) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(src.username)) return '';
+  const base = 'https://' + src.hostname + ':9443/sub/';
+  if (typeof data.sub === 'string') {
+    // An explicit empty field means the bot has disabled this subscription.
+    return data.sub.startsWith(base) && /^[a-f0-9]{64}$/.test(data.sub.slice(base.length)) ? data.sub : '';
+  }
+  // Old Telegram menu buttons carry only the VMess UUID. Match bot.happ_subscription.
+  const bytes = new TextEncoder().encode('evermore-happ-v1:' + src.username);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+  return base + Array.from(digest, n=>n.toString(16).padStart(2,'0')).join('');
 }
-const subscription = getSubscription(D);
-const happInstructions = 'Скопируйте ссылку. В HAPP нажмите «+» → «Из буфера обмена» или вставьте её в поле «URL подписки».';
+let subscription = '';
+const readySubscription = getSubscription(D).catch(()=> '').then(url=>{
+  subscription=url;
+  if (!url) $('happ-help').textContent = 'Отправьте боту /happ или откройте новое сообщение через /start.';
+  return url;
+});
+const happInstructions = 'Скопируйте ссылку. В HAPP нажмите «+» → «Из буфера обмена». Если вы добавляли отдельный сервер, импортируйте подписку заново.';
 const happLabel = 'Скопировать ссылку HAPP';
-if (subscription) {
-  $('happ-help').textContent = happInstructions;
-  $('happ-copy').textContent = happLabel;
-}
 const isWindows = /Windows NT/i.test(navigator.userAgent);
-let useHapp = Boolean(subscription) || isWindows || /iPhone|iPad/i.test(navigator.userAgent);
+let useHapp = true;
 function selectMode(value) {
   useHapp = value;
   $('android-mode').setAttribute('aria-pressed', String(!value));
@@ -352,58 +340,13 @@ function openExternal(url) { if (tg) tg.openLink(url); else window.open(url, '_b
 function openApk() { if (D.a) openExternal(D.a); }
 function support() { if (D.s) { tg ? tg.openTelegramLink(D.s) : openExternal(D.s); } }
 function pay() { haptic('medium'); if (D.b) { const u = `https://t.me/${D.b}?start=pay`; if (tg) { tg.openTelegramLink(u); tg.close(); } else openExternal(u); } }
-function vmessProfile(raw) {
-  // Convert only Evermore's VMess WS URI to the VMess v2 clipboard format.
-  if (!/^vmess:\/\/[^/]+@/i.test(raw)) return raw;
-  const u = new URL(raw);
-  if (u.searchParams.get('type') !== 'ws' || u.port !== '80' ||
-      [...u.searchParams.keys()].some(k => k !== 'type' && k !== 'path')) return raw;
-  if (!u.hostname || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(u.username) ||
-      !u.searchParams.get('path')?.startsWith('/')) throw Error();
-  return {v:'2', ps:'Evermore VPN', add:u.hostname, port:u.port,
-    id:u.username, aid:'0', scy:'auto', net:'ws', type:'none', host:'',
-    path:u.searchParams.get('path') || '/', tls:''};
+function copySubscription() {
+  const copy = url => url ? writeValue(url,'Ссылка подписки скопирована') : toast('Запросите ссылку у бота через /happ');
+  return subscription ? copy(subscription) : readySubscription.then(copy);
 }
-
-function manualFields(section) {
-  const box = $('happ-values');
-  box.replaceChildren();
-  if (!section.open) return;
-  let p;
-  try { p = vmessProfile(D.l.trim()); } catch {}
-  if (!p || typeof p !== 'object') {
-    box.textContent = 'Для ручного ввода нужен ключ VMess. Откройте мини-приложение из свежего сообщения бота.';
-    return;
-  }
-  for (const [label,value] of [['Название',p.ps],['Адрес',p.add],['Порт',p.port],
-      ['UUID',p.id],['Alter ID',p.aid],['Шифрование',p.scy],['Транспорт',p.net],
-      ['Путь',p.path],['TLS','none']]) {
-    const row = document.createElement('button'), code = document.createElement('code');
-    code.textContent = label==='UUID' ? value.slice(0,4)+'…'+value.slice(-4) : value;
-    row.append(label,code);
-    row.onclick = () => writeValue(value,label+' · скопировано');
-    box.append(row);
-  }
-  section.scrollIntoView({block:'nearest'});
-}
-function happKey(raw) {
-  const profile = vmessProfile(raw);
-  if (typeof profile==='string') {
-    if (/^(vless|ss|trojan|hysteria2|hy2):\/\//i.test(raw)) return raw;
-    if (!/^vmess:\/\/[A-Za-z0-9+/=_-]+$/.test(raw)) throw Error();
-    const data=JSON.parse(atob(raw.slice(8).replace(/-/g,'+').replace(/_/g,'/')));
-    if (!data.add || !data.id || !data.port) throw Error();
-    return raw;
-  }
-  return 'vmess://' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(profile))));
-}
-async function copyKey(happ=false) {
-  if (happ && subscription) return writeValue(subscription,'Ссылка подписки скопирована');
-  if (!D.l) { toast('Нет ключа. Запросите /key у бота'); return; }
-  let value = D.l;
-  try { if (happ) value = happKey(value.trim()); }
-  catch { toast('Получите новый ключ через /key'); return; }
-  return writeValue(value,happ ? 'Ключ скопирован · В HAPP выберите «Из буфера»' : 'Ключ скопирован');
+function copyAndroidKey() {
+  if (!D.l) return toast('Запросите /key у бота');
+  return writeValue(D.l,'Ключ Evermore Android скопирован');
 }
 async function writeValue(value,message) {
   try { await navigator.clipboard.writeText(value); }
@@ -426,7 +369,7 @@ const STEPS = [
   { t: 'Приложение', s: 'Установите Evermore VPN<br>и вернитесь к этому экрану', i: ICON.dl,
     main: ['Установить приложение', () => openApk()], next: 'Следующий шаг →' },
   { t: 'Ключ', s: 'Скопируйте ключ, откройте Evermore VPN<br>и нажмите «Ссылка»', i: ICON.key,
-    main: ['Скопировать ключ', () => copyKey()], next: 'Следующий шаг →' },
+    main: ['Ключ для Evermore Android', copyAndroidKey], next: 'Следующий шаг →' },
   { t: 'Готово!', s: 'Нажмите на круглую кнопку<br>включения в Evermore VPN', i: ICON.ok,
     main: ['Завершить настройку', () => go('home')], next: null },
 ];
@@ -435,16 +378,14 @@ const HAPP_STEPS = [
     main: ['Скачать HAPP · Windows x64', () => openExternal('https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe')], next: 'HAPP установлен →' } :
   { t: 'Установите HAPP', s: 'Выберите версию для своего устройства.<br>Если HAPP уже установлен, переходите дальше.', i: ICON.dl,
     main: ['Сайт HAPP', () => openExternal('https://happ.info/')], next: 'HAPP установлен →' },
-  subscription ? { t: 'Ссылка подписки', s: happInstructions, i: ICON.key,
-    main: [happLabel, () => copyKey(true)], next: 'Подписка добавлена →' } :
-  { t: 'Добавьте ключ', s: 'В HAPP нажмите «+» → «Вставить из буфера обмена».<br>Это ключ сервера, поле «URL подписки» не подходит.', i: ICON.key,
-    main: ['Скопировать ключ VMess', () => copyKey(true)], next: 'Ключ добавлен →' },
+  { t: 'Ссылка подписки', s: happInstructions, i: ICON.key,
+    main: [happLabel, copySubscription], next: 'Подписка добавлена →' },
   { t: 'Подключите VPN', s: 'В HAPP выберите профиль Evermore VPN<br>и нажмите кнопку подключения.', i: ICON.ok,
     main: ['На главную', () => go('home')], next: null }
 ];
 let cur = 0;
 function step(n) {
-  $('s-manual').style.display = useHapp && n===1 ? '' : 'none';
+
   cur = n; const st = (useHapp ? HAPP_STEPS : STEPS)[n];
   $('s-title').textContent = st.t; $('s-sub').innerHTML = st.s;
   $('s-icon').innerHTML = st.i; $('s-icon').style.color = n === 2 ? 'var(--good)' : 'var(--blue)';
