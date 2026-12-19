@@ -156,7 +156,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   </div>
   <div class="info">
     <div><b id="until">—</b><span id="state">…</span></div>
-    <button class="pill" id="device-open" aria-haspopup="dialog"><strong id="device-count">2 устройства</strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21l5-1 13-13a3 3 0 0 0-4-4L4 16zM14 6l4 4M13 21h8"/></svg></button>
+    <button class="pill" id="device-open" aria-haspopup="dialog"><strong id="device-count">3 устройства</strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21l5-1 13-13a3 3 0 0 0-4-4L4 16zM14 6l4 4M13 21h8"/></svg></button>
   </div>
   <button class="btn" onclick="pay()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Продлить подписку<span class="sp" id="price"></span></button>
   <button class="btn ghost" onclick="go('setup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 16l-4 4M15 9l3-3M10 7l7 7-3 3a3 3 0 01-4 0l-3-3a3 3 0 010-4z"/></svg>Установка и настройка</button>
@@ -190,7 +190,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <div class="row" onclick="openApk()"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><div><b>Android</b><small>Evermore VPN — скачать APK</small></div></div>
   <div class="row" onclick="go('setup',true)"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>HAPP · Телефон и ПК</b><small>Установить и подключить на ПК →</small></div></div>
   <div style="flex:1"></div>
-  <p class="sub" id="happ-help">В HAPP добавьте подписку через «+». Подтвердите устройство в чате с ботом и повторите импорт. Если запроса нет, проверьте отправку HWID.</p>
+  <p class="sub" id="happ-help">В HAPP добавьте подписку через «+». Устройство добавится автоматически. Включите передачу HWID.</p>
   <button class="btn" id="happ-copy" onclick="copySubscription()">Скопировать ссылку HAPP</button>
 </section>
 
@@ -239,9 +239,9 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <header><h2 id="device-title">Ваши устройства</h2><button id="device-close" aria-label="Закрыть">×</button></header>
   <p id="device-current"></p>
   <div class="device-total" aria-live="polite"><strong id="device-selected"></strong><span id="device-price"></span></div>
-  <input id="device-range" aria-label="Количество устройств" type="range" min="2" max="6" step="1" value="2">
+  <input id="device-range" aria-label="Количество устройств" type="range" min="3" max="6" step="1" value="3">
   <div id="device-ticks"></div>
-  <p>Два устройства включены. Каждое дополнительное — 40 ₽ на 30 дней. Основная подписка оплачивается отдельно.</p>
+  <p>Включены телефон (Android или iOS), телевизор и ПК. Повтор категории — 90 ₽ за 30 дней. Основная подписка оплачивается отдельно.</p>
   <p id="device-note"></p>
   <button class="btn" id="device-buy" disabled>Выберите количество</button>
   <button class="btn ghost" id="device-manage">Управлять в Telegram</button>
@@ -282,7 +282,7 @@ const months = ['января','февраля','марта','апреля','м�
 function deviceText(n) { return n+' '+(n<5?'устройства':'устройств'); }
 function deviceLimit() {
   const ends = D.devices?.ends;
-  return Array.isArray(ends) ? 2 + ends.slice(0,4).filter(t=>t>Date.now()/1000).length : 2;
+  return Array.isArray(ends) ? 3 + ends.slice(0,3).filter(t=>t>Date.now()/1000).length : 3;
 }
 function botAction(action){
   if (!/^[a-zA-Z0-9_]{4,32}$/.test(D.b||'')) return toast('Откройте бота через /start');
@@ -293,16 +293,16 @@ function botAction(action){
 const sheet=$('device-sheet'),slider=$('device-range'),buy=$('device-buy');
 function deviceUpdate(){
   const n=Number(slider.value), current=deviceLimit(), delta=n-current;
-  slider.style.setProperty('--pct',(n-2)*25+'%');
+  slider.style.setProperty('--pct',(n-3)*100/3+'%');
   slider.setAttribute('aria-valuetext',deviceText(n));
   $('device-selected').textContent=deviceText(n);
-  $('device-price').textContent=n===2?'Включено':'+'+(n-2)*40+' ₽ / 30 дн.';
+  $('device-price').textContent=n===3?'Включено':'+'+(n-3)*90+' ₽ / 30 дн.';
   for(const tick of $('device-ticks').children) tick.setAttribute('aria-pressed',String(+tick.textContent===n));
   buy.disabled=delta<=0 || !D.devices?.sales || D.e<=Date.now()/1000;
-  buy.textContent=delta<0?'Уже оплачено':delta===0?'Текущий лимит':!D.devices?'Обновите данные через /start':!D.devices.sales?'Оплата пока выключена':D.e<=Date.now()/1000?'Продлите подписку':'Добавить за '+delta*40+' ₽';
-  $('device-note').textContent=delta<0?'Без автосписаний. Лимит уменьшится по окончании оплаченного срока. Отключить устройство можно в Telegram.':delta===0?'В Telegram можно подтвердить или отключить устройство.':!D.devices?'Заново откройте приложение из сообщения бота.':'Доплата за 30 дней — '+delta*40+' ₽. Без автосписаний.';
+  buy.textContent=delta<0?'Уже оплачено':delta===0?'Текущий лимит':!D.devices?'Обновите данные через /start':!D.devices.sales?'Оплата пока выключена':D.e<=Date.now()/1000?'Продлите подписку':'Добавить за '+delta*90+' ₽';
+  $('device-note').textContent=delta<0?'Без автосписаний. Лимит уменьшится по окончании оплаченного срока. Отключить устройство можно в Telegram.':delta===0?'В Telegram можно отключить устройство.':!D.devices?'Заново откройте приложение из сообщения бота.':'Доплата за 30 дней — '+delta*90+' ₽. Без автосписаний.';
 }
-for(let n=2;n<=6;n++){
+for(let n=3;n<=6;n++){
   const tick=document.createElement('button');tick.textContent=n;
   tick.onclick=()=>{slider.value=n;haptic();deviceUpdate()};
   $('device-ticks').append(tick);
@@ -388,11 +388,11 @@ async function getSubscription(data) {
 let subscription = '';
 const readySubscription = getSubscription(D).catch(()=> '').then(url=>{
   subscription=url;
-  if (!D.devices) $('happ-help').textContent='Добавьте ссылку через «+» в HAPP. Если бот запросит подтверждение, разрешите устройство и повторите импорт.';
+  if (!D.devices) $('happ-help').textContent='Добавьте ссылку через «+» в HAPP. Привязка автоматическая.';
   if (!url) $('happ-help').textContent = 'Отправьте боту /happ или откройте новое сообщение через /start.';
   return url;
 });
-const happInstructions = 'Скопируйте ссылку. В HAPP нажмите «+» → «Из буфера обмена». Подтвердите запрос бота в Telegram и повторите импорт. Нужна отправка HWID.';
+const happInstructions = 'Скопируйте ссылку. В HAPP нажмите «+» → «Из буфера обмена». Привязка автоматическая. Нужна отправка HWID.';
 const happLabel = 'Скопировать ссылку HAPP';
 const isWindows = /Windows NT/i.test(navigator.userAgent);
 let useHapp = true;
@@ -456,7 +456,7 @@ const HAPP_STEPS = [
     main: ['Сайт HAPP', () => openExternal('https://happ.info/')], next: 'HAPP установлен →' },
   { t: 'Ссылка подписки', s: happInstructions, i: ICON.key,
     main: [happLabel, copySubscription], next: 'Подписка добавлена →' },
-  { t: 'Подключите VPN', s: 'В HAPP выберите профиль Evermore VPN<br>и нажмите кнопку подключения.', i: ICON.ok,
+  { t: 'Подключите VPN', s: 'В HAPP выберите «🇱🇹 Литва» в Evermore VPN<br>и нажмите кнопку подключения.', i: ICON.ok,
     main: ['На главную', () => go('home')], next: null }
 ];
 let cur = 0;

@@ -26,6 +26,8 @@ cp -p "$bot" "$app" "$base/clients.json" "$base/xray.json" "$backup/"
 # Refuse to overwrite unknown edits. Apply the minimal diff with context if necessary.
 if cmp -s "$bot" ../bot/bot.py; then
   cp "$bot" "$backup/next.py"
+elif [[ $(sha256sum "$bot" | cut -d" " -f1) == 8f5142b551c2c8a270606ca6409405c201bc6be66b789ae1379bc5f0cbe413d6 ]]; then
+  cp ../bot/bot.py "$backup/next.py"
 elif [[ $(sed -e '$a\' "$bot" | sha256sum | cut -d' ' -f1) == 83f7e4e153f102d565d6cc29884a85671a78632f7dd243b665ab944a827d7dfa ]]; then
   cp ../bot/bot.py "$backup/next.py"
 else
@@ -37,7 +39,7 @@ python3 - "$app" <<'PY'
 from pathlib import Path
 import sys,hashlib
 old=Path(sys.argv[1]).read_text().replace("ps='Evermore VPN'","ps='🇸🇪 Швеция'").rstrip()+'\n'
-if old.strip()!=Path('server.py').read_text().strip() and hashlib.sha256(old.encode()).hexdigest()!='9f20972dbed1b55522be5ad02fbd489346ebd4ead141a11bd6f5d89a6603ac5e':
+if old.strip()!=Path('server.py').read_text().strip() and hashlib.sha256(old.encode()).hexdigest() not in ('338f643c5b82274d49122ef570dca64a411e5235bd0462e5c4c659f486a0d263','9f20972dbed1b55522be5ad02fbd489346ebd4ead141a11bd6f5d89a6603ac5e'):
     raise SystemExit('Изменённый сервер HAPP. Сервисы не изменены.')
 PY
 python3 -m py_compile "$backup/next.py" server.py

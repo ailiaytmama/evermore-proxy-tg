@@ -34,7 +34,7 @@ def export(base=BASE, target=DATA, meter=None):
     profiles = {}
     now=int(time.time())
     def profile(client):
-        cfg = dict(v='2', ps='🇸🇪 Швеция', add=ip, port='80', id=client, aid='0',
+        cfg = dict(v='2', ps='🇱🇹 Литва', add=ip, port='80', id=client, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
         line = b'vmess://' + base64.b64encode(json.dumps(cfg).encode())
         return base64.b64encode(line).decode()
@@ -51,12 +51,19 @@ def export(base=BASE, target=DATA, meter=None):
                 continue
             access={}
             ends=[r[0] for r in db.execute('SELECT until_ts FROM device_terms WHERE uid=? AND until_ts>? ORDER BY until_ts DESC',(uid,now))]
-            deadlines=[expiry,expiry]+ends
-            for hw,client,retired in db.execute('SELECT fingerprint,key,retired FROM bindings WHERE uid=? ORDER BY id',(uid,)):
+            deadlines=ends
+            kinds=set()
+            for hw,client,retired,platform in db.execute('SELECT fingerprint,key,retired,platform FROM bindings WHERE uid=? ORDER BY id',(uid,)):
                 counters=totals.get(hashlib.sha256(client.encode()).hexdigest(),[0,0])
                 usage=[a+b for a,b in zip(usage,counters)]
-                if not retired and deadlines:
-                    until=min(expiry,deadlines.pop(0))
+                if not retired:
+                    kind='PC' if platform in ('Windows','macOS','Linux','PC') else ('TV' if platform=='TV' else 'phone')
+                    if kind in kinds:
+                        if not deadlines: continue
+                        until=min(expiry,deadlines.pop(0))
+                    else:
+                        kinds.add(kind)
+                        until=expiry
                     if hw!='native':
                         access[hw]=[until,profile(client)]
             profiles[token]=[int(expiry),access,*usage]
@@ -77,11 +84,21 @@ def authorize(headers,token,access):
     item=access.get(fingerprint)
     if item and item[0]>time.time():
         return item[1]
-    platform=next((x for x in ('Android','iOS','Windows','macOS','Linux')
-                   if x.lower()==headers.get('X-Device-OS','').strip().lower()),'HAPP')
+    info=' '.join(headers.get(k,'') for k in ('X-Device-OS','X-Device-Model','User-Agent')).lower()
+    platform=next((name for pattern,name in (
+        ('android tv|androidtv|smart.?tv|tvbox|tv box|apple.?tv|tvos|google tv|fire tv|bravia|shield|mi box|tizen|webos','TV'),
+        ('iphone|ipad|ios','iOS'),('android','Android'),('windows|win32|win64','Windows'),
+        ('mac os|macos|darwin','macOS'),('linux','Linux'),('desktop','PC'))
+        if re.search(pattern,info)),'HAPP')
     with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as sock:
         sock.settimeout(0.3)
         sock.sendto(f'{token} {fingerprint} {platform}'.encode(),DEVICE_SOCKET)
+    for _ in range(32):
+        time.sleep(0.18)
+        row=json.loads(DATA.read_text()).get(token)
+        if not row or row[0]<=time.time() or not isinstance(row[1],dict): break
+        item=row[1].get(fingerprint)
+        if item and item[0]>time.time(): return item[1]
     return None
 
 
@@ -111,12 +128,13 @@ class Handler(BaseHTTPRequestHandler):
             status = 503
         self.send_response(status)
         if status==403:
-            self.send_header('X-Hwid-Limit','true')
+            print('HAPP: limit or activation delay' if self.headers.get('X-HWID') else 'HAPP: missing HWID',flush=True)
         self.send_header('Cache-Control', 'private, no-store')
         self.send_header('Content-Type', 'text/plain; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         if expires and status==200:
             self.send_header('Profile-Title', 'Evermore VPN')
+            self.send_header('Content-Disposition', 'attachment; filename="Evermore VPN"')
             self.send_header('Profile-Update-Interval', '6')
             self.send_header('Subscription-Userinfo', f'upload={upload}; download={download}; total=0; expire={expires}')
         self.end_headers()

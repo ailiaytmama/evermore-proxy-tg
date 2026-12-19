@@ -212,7 +212,7 @@ def terms(uid):
 
 
 def limit(uid):
-    return 2+len(terms(uid))
+    return min(6,3+len(terms(uid)))
 
 
 def bound(uid):
@@ -220,14 +220,34 @@ def bound(uid):
         return db.execute("SELECT * FROM bindings WHERE uid=? AND retired=0 ORDER BY id",(uid,)).fetchall()
 
 
+def category(platform):
+    if platform in ('Windows','macOS','Linux','PC'): return 'PC'
+    if platform=='TV': return 'TV'
+    return 'phone'
+
+
+def can_add(uid,platform):
+    rows=bound(uid)
+    kinds={category(r['platform']) for r in rows}
+    return len(rows)<6 and (category(platform) not in kinds or len(rows)-len(kinds)<len(terms(uid)))
+
+
 def trim_devices(uid):
-    for row in bound(uid)[limit(uid):]:
-        db.execute("UPDATE bindings SET retired=1 WHERE id=?",(row['id'],))
+    kinds=set()
+    paid=len(terms(uid))
+    for row in bound(uid):
+        kind=category(row['platform'])
+        if kind not in kinds:
+            kinds.add(kind)
+        elif paid:
+            paid-=1
+        else:
+            db.execute("UPDATE bindings SET retired=1 WHERE id=?",(row['id'],))
 
 
 def device_view(uid):
     periods=terms(uid)
-    return dict(limit=2+len(periods),used=min(len(bound(uid)),2+len(periods)),ends=periods,
+    return dict(limit=min(6,3+len(periods)),used=min(len(bound(uid)),min(6,3+len(periods))),ends=periods,
                 sales=bool(PAYMENTS and (kassa_on() or manual_on())))
 
 
@@ -249,44 +269,39 @@ def show_devices(u):
         trim_devices(uid)
         rows=bound(uid)
         periods=terms(uid)
-        req=db.execute("SELECT * FROM pending_devices WHERE uid=? AND created>?",(uid,time.time()-600)).fetchone()
-    text=f"📱 <b>Устройства · {len(rows)} из {2+len(periods)}</b>\n\nДва места включены. Дополнительное место — 40 ₽ на 30 дней. Автосписаний нет."
+    text=f"📱 <b>Устройства · {len(rows)} из {limit(uid)}</b>\\n\\nВключены один телефон (Android или iOS), один телевизор и один ПК. Повтор категории — 90 ₽ за 30 дней. До 6 устройств. Привязка автоматическая."
     if periods:
-        text+="\nСроки дополнительных мест: "+", ".join(fmt_date(t) for t in periods)
-    text+="\n\nЧтобы добавить устройство, импортируйте ссылку /happ. Подтвердите запрос в этом чате и повторите импорт. Подтверждайте только свои запросы."
+        text+="\\nДополнительные места до "+", ".join(fmt_date(t) for t in periods)
     kb=[]
-    if req:
-        text+="\n\nНовый запрос · "+req['platform']
-        kb+=request_buttons(req['nonce'])
     for row in rows:
         kb.append([dict(text=f"Отключить · {row['platform']} №{row['id']}",callback_data=f"devdel:{row['id']}")])
-    kb.append([dict(text="Открыть приложение",web_app={"url":webapp_url(u)})])
+    with lock:
+        blocked=db.execute("SELECT id,platform FROM bindings WHERE uid=? AND retired=2",(uid,)).fetchall()
+    for r in blocked:
+        kb.append([dict(text=f"Разблокировать {r['platform']} №{r['id']}",callback_data=f"devallow:{r['id']}")])
+    kb.append([dict(text="Открыть приложение" ,web_app={"url":webapp_url(u)})])
     send(uid,text,kb)
 
 
-def request_buttons(nonce):
-    return [[dict(text="Разрешить",callback_data="devyes:"+nonce),dict(text="Отклонить",callback_data="devno:"+nonce)]]
-
-
 def incoming(token, fingerprint, platform):
-    if not re.fullmatch('[a-f0-9]{64}',token) or not re.fullmatch('[a-f0-9]{64}',fingerprint):
+    if not all(re.fullmatch('[a-f0-9]{64}',x) for x in (token,fingerprint)):
         return
-    if platform not in ('Android','iOS','Windows','macOS','Linux','HAPP'):
+    if platform not in ('Android','iOS','Windows','macOS','Linux','TV','PC','HAPP'):
         return
-    now=int(time.time())
     with lock, db:
-        uid=next((r['id'] for r in db.execute("SELECT id,uuid FROM users WHERE expires>? AND uuid IS NOT NULL",(now,))
+        uid=next((r['id'] for r in db.execute("SELECT id,uuid FROM users WHERE expires>? AND uuid IS NOT NULL",(time.time(),))
                   if secrets.compare_digest(hashlib.sha256(('evermore-happ-v1:'+r['uuid']).encode()).hexdigest(),token)),None)
-        if uid is None or any(r['fingerprint']==fingerprint for r in bound(uid)):
+        if uid is None:
             return
-        prev=db.execute('SELECT * FROM pending_devices WHERE uid=?',(uid,)).fetchone()
-        if prev and now-prev['created']<60:
+        trim_devices(uid)
+        if db.execute("SELECT 1 FROM bindings WHERE uid=? AND fingerprint=? AND retired=2",(uid,fingerprint)).fetchone():
             return
-        nonce=secrets.token_hex(8)
-        db.execute('INSERT OR REPLACE INTO pending_devices VALUES(?,?,?,?,?)',(uid,fingerprint,platform,nonce,now))
-    if len(bound(uid))>=limit(uid):
-        return send(uid,"Лимит устройств исчерпан. Отключите старое устройство через /devices или добавьте место в мини-приложении.")
-    send(uid,f"🔐 Подключается {platform}. Это вы? Подтвердите только если прямо сейчас добавляете или обновляете HAPP. Запрос действует 10 минут.",request_buttons(nonce))
+        if not any(r['fingerprint']==fingerprint for r in bound(uid)):
+            if not can_add(uid,platform):
+                return
+            db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(?,?,?,?)",(uid,fingerprint,platform,str(uuidlib.uuid4())))
+    sync_xray()
+    subprocess.run(['systemctl','start','evermore-happ-export.service'],timeout=20,check=True)
 
 
 def device_listener():
@@ -321,23 +336,14 @@ def device_action(u,verb,arg,msg):
     changed=False
     with lock, db:
         trim_devices(uid)
+        if verb=='devallow' and arg.isdigit():
+            if db.execute("UPDATE bindings SET retired=1 WHERE uid=? AND id=? AND retired=2",(uid,int(arg))).rowcount:
+                result="Разблокировано. Обновите профиль в HAPP."
         if verb=='devdrop' and arg.isdigit():
             if arg!='0':
-                changed=db.execute('UPDATE bindings SET retired=1 WHERE id=? AND uid=? AND retired=0',(int(arg),uid)).rowcount
+                changed=db.execute("UPDATE bindings SET retired=CASE WHEN fingerprint='native' THEN 1 ELSE 2 END WHERE id=? AND uid=? AND retired=0",(int(arg),uid)).rowcount
             if changed:
                 result="Ключ отключён. Управление — /devices."
-        elif verb in ('devyes','devno'):
-            r=db.execute('SELECT * FROM pending_devices WHERE uid=? AND nonce=? AND created>?',(uid,arg,time.time()-600)).fetchone()
-            if r:
-                if verb=='devno':
-                    result="Запрос отклонён."
-                elif len(bound(uid))>=limit(uid):
-                    return send(uid,"Свободных мест нет. Откройте /devices.")
-                else:
-                    db.execute('INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(?,?,?,?)',(uid,r['fingerprint'],r['platform'],str(uuidlib.uuid4())))
-                    result="✅ Устройство добавлено. Повторите импорт или обновите подписку в HAPP."
-                    changed=True
-                db.execute('DELETE FROM pending_devices WHERE uid=?',(uid,))
     if changed:
         refresh_devices(uid)
     edit(uid,msg,result)
@@ -345,14 +351,14 @@ def device_action(u,verb,arg,msg):
 
 def device_quote(u,target):
     uid=u['id']
-    if not DEVICE_MODE or not active(u) or not 2<=target<=6:
+    if not DEVICE_MODE or not active(u) or not 3<=target<=6:
         return send(uid,'Для выбора устройств нужна активная подписка.')
     start=limit(uid)
     if target<=start:
         return show_devices(u)
-    amount=(target-start)*40
+    amount=(target-start)*90
     if not PAYMENTS or not (kassa_on() or manual_on()):
-        return send(uid,"Оплата пока выключена. Два устройства уже включены в подписку.")
+        return send(uid,"Оплата пока выключена. Телефон, телевизор и ПК уже включены в подписку.")
     send(uid,f"📱 Лимит {start} → {target}. Дополнительно мест: {target-start}. Срок каждого — 30 дней от оплаты. Нужна активная основная подписка, она оплачивается отдельно. Автосписаний нет.\n\nК оплате {amount} ₽.",
          [[dict(text=f"Перейти к оплате · {amount} ₽",callback_data=f"devpay:{start}:{target}")]])
 
@@ -374,13 +380,11 @@ def native_key(u,confirm=False):
         trim_devices(uid)
         rows=bound(uid)
         key=next((x['key'] for x in rows if x['fingerprint']=='native'),None)
-        if not key and confirm and len(rows)<limit(uid):
+        if not key and can_add(uid,'Android'):
             key=str(uuidlib.uuid4())
             db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES (?,'native','Evermore Android',?)",(uid,key))
     if not key:
-        if len(rows)>=limit(uid):
-            return show_devices(u)
-        return send(uid,"Evermore Android займёт одно место. Этот ключ можно скопировать. Для привязки устройства используйте /happ.",[[dict(text="Подтвердить Android",callback_data="devnative")]])
+        return show_devices(u)
     refresh_devices(uid)
     send(uid,f"Личный ключ Evermore Android. Не пересылайте его.\n<code>{esc(vpn_link(key))}</code>")
 
@@ -620,7 +624,7 @@ def settle(pid, automatic=False):
     # Claim the invoice, mark the referral and credit both users in ONE transaction.
     with lock, db:
         changed = db.execute("""UPDATE pays SET status='ok' WHERE id=? AND amount>0 AND
-            (months>0 OR (months=0 AND EXISTS (SELECT 1 FROM device_pay d WHERE d.pid=pays.id AND pays.amount=d.qty*40)))
+            (months>0 OR (months=0 AND EXISTS (SELECT 1 FROM device_pay d WHERE d.pid=pays.id AND pays.amount IN (d.qty*40,d.qty*90))))
             AND ((?=1 AND ext IS NOT NULL AND status IN ('new','pending'))
               OR (?=0 AND ext IS NULL AND status='pending'))""", (pid, int(automatic), int(automatic)))
         if not changed.rowcount:
@@ -806,7 +810,7 @@ def pay_plan(u, months, msg_id, qty=0):
     if qty:
         if months!=0 or not DEVICE_MODE or not active(u) or not 1<=qty<=6-limit(u["id"]):
             return show_devices(u)
-        amount=qty*40
+        amount=qty*90
         title=f"Дополнительные места · {qty} × 30 дней"
     else:
         if months not in (1,3):
@@ -1063,7 +1067,7 @@ def on_message(m):
         return welcome(u) if active(u) else ask_code(chat)
     if cmd=="/devices" or (cmd=="/start" and args[:1]==["devices"]):
         return show_devices(u) if active(u) else ask_code(chat)
-    if cmd=="/start" and args and re.fullmatch("slots[2-6]",args[0]):
+    if cmd=="/start" and args and re.fullmatch("slots[3-6]",args[0]):
         return device_quote(u,int(args[0][-1]))
     if DEVICE_MODE and (cmd=="/key" or (cmd=="/start" and args[:1]==["nativekey"])):
         return native_key(u)
@@ -1135,7 +1139,7 @@ def on_message(m):
              f"<code>{esc(link)}</code>\n\n"
              "Скопируйте только адрес https:// и добавьте в HAPP через «+» → «Из буфера обмена». "
              "Выберите Evermore VPN. Не передавайте ссылку другим людям." +
-             ("\n\nПри первом импорте подтвердите запрос здесь, затем повторите импорт. Если запроса нет, проверьте отправку HWID в HAPP. Управление /devices." if DEVICE_MODE else ""))
+             ("\n\nПривязка автоматическая. Включите передачу HWID в HAPP. При первом подключении может понадобиться повторное обновление. Управление /devices." if DEVICE_MODE else ""))
         return
     if cmd == "/key":
         send(chat, f"🔑 Ваш ключ (вставьте в Evermore VPN → «Ссылка»):\n\n<code>{esc(vpn_link(u['uuid']))}</code>")
@@ -1156,11 +1160,9 @@ def on_callback(q):
     u, _ = upsert_user(q["from"])
     if data=="devices":
         return show_devices(u) if active(u) else ask_code(chat)
-    if DEVICE_MODE and data=="devnative":
-        return native_key(u,True)
-    if re.fullmatch(r"dev(yes|no):[0-9a-f]{16}|dev(del|drop):[0-9]{1,15}",data):
+    if re.fullmatch(r"dev(del|drop|allow):[0-9]{1,15}",data):
         return device_action(u,*data.split(":"),msg_id)
-    if re.fullmatch("devpay:[2-6]:[3-6]",data):
+    if re.fullmatch("devpay:[3-6]:[4-6]",data):
         start,target=map(int,data.split(":")[1:])
         if not DEVICE_MODE or not active(u) or start>=target or start!=limit(chat):
             return device_quote(u,target)
