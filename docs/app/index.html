@@ -527,13 +527,20 @@ function choose(os,remote){
   screenStep(1,'Приложение для Android','HAPP работает с подпиской. Для Evermore VPN нужен отдельный ключ из бота.',[
     ['HAPP',()=>install(os,remote,false)],['Evermore VPN',()=>install(os,remote,true)]]);
 }
-function remoteHapp(os,url){
-  const label=os==='Windows'?'HAPP · Windows x64':'HAPP · App Store';
+function remoteInstall(os,native,name,url){
+  const label=native?'Evermore VPN · APK':{
+    Android:'HAPP · Google Play', iOS:'HAPP · App Store',
+    Windows:'HAPP · Windows x64', 'Другие':'Сайт HAPP'
+  }[os];
   function keyStep(){
-    screenStep(2,'Ключ для HAPP','Передайте ключ только на своё устройство. В HAPP нажмите «+» → «Из буфера обмена».',[
-      ['Скопировать ключ',copySubscription],['Завершить',()=>go('home')]],[],'key');
+    const hint=native?'Вставьте ключ в разделе «Ссылка» приложения Evermore VPN.':'В HAPP нажмите «+» → «Из буфера обмена».';
+    screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint,[
+      [native && D.devices?'Получить ключ в боте':'Скопировать ключ',native?copyAndroidKey:copySubscription],
+      ['Завершить',()=>go('home')]],[],'key');
   }
-  screenStep(1,'HAPP · '+os,'Откройте ссылку или скопируйте её кнопкой справа. После установки нажмите «Дальше».',[
+  if(!url) return screenStep(1,name,'Откройте бота через /start, чтобы получить свежую ссылку на установку.',[
+    ['Уже установлено',keyStep],['Назад',otherDevice]]);
+  screenStep(1,os==='Другие'?'Установка HAPP':name+' · '+os,'Откройте ссылку или скопируйте её кнопкой справа. После установки нажмите «Дальше».',[
     null,['Дальше',keyStep]]);
   const row=$('options'), link=document.createElement('button'), copy=document.createElement('button');
   row.className='btn download';
@@ -544,24 +551,17 @@ function remoteHapp(os,url){
   link.append(address);
   link.onclick=()=>openExternal(url);
   copy.className='copy';
-  copy.setAttribute('aria-label','Скопировать ссылку на установку HAPP');
+  copy.setAttribute('aria-label','Скопировать ссылку на установку '+name);
   copy.append($('happ-copy').querySelector('svg').cloneNode(true));
   copy.onclick=()=>writeValue(url,'Ссылка на установку скопирована');
   row.append(link,copy);
 }
 function install(os,remote,native){
   const [store,url]=stores[os], name=native?'Evermore VPN':'HAPP';
-  if(remote && (os==='Windows'||os==='iOS')) return remoteHapp(os,url);
+  if(remote) return remoteInstall(os,native,name,native?D.a:url);
   const extra=[];
   if(os==='iOS') extra.push(['App Store · Другие регионы',()=>openExternal('https://apps.apple.com/us/app/happ-proxy-utility/id6504287215')]);
   if(os==='Windows') extra.push(['Windows ARM64',()=>openExternal(url.replace('x64','arm64'))]);
-  if(remote){
-    const link=native?D.a:url;
-    screenStep(1,name+' · '+os,'Откройте бота на нужном устройстве и отправьте '+(native?'/key. Вставьте ключ в Evermore VPN.':'/happ. Добавьте ссылку через «+» в HAPP. На телевизоре можно использовать QR-код из HAPP, если он доступен.')+' Ссылку на установку можно отправить себе.',[
-      ['Скопировать адрес установки',()=>link?writeValue(link,'Адрес установки скопирован'):toast('Откройте бота')],
-      [native?'Получить ключ':'Скопировать подписку',native?copyAndroidKey:copySubscription]], [['Завершить настройку',()=>done(native)]]);
-    return;
-  }
   if(!native) extra.push(['Уже установлен · Добавить в HAPP',addHapp]);
   screenStep(1,name+' · '+os,'После установки вернитесь сюда, чтобы '+(native?'получить ключ.':'добавить подписку.'),[
     [native?'Скачать Evermore APK':'Скачать · '+store,native?openApk:()=>openExternal(url)],
