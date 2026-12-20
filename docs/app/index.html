@@ -142,6 +142,17 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #device-buy:disabled{opacity:.55;cursor:default}
 #device-sheet .btn{font-size:16px;padding:17px 9px}
 @media(max-width:355px){.info{margin-inline:-6px}#device-open{padding:10px 7px}.info b{font-size:16px}}
+.view>*:not(.stage){flex-shrink:0}
+#v-setup,#v-key{overflow-x:hidden}
+#v-setup .stage{min-height:180px;overflow:hidden}
+#v-setup .btn,#options{position:relative}
+.inline,.contact{color:var(--blue);font:inherit;background:none;border:0;cursor:pointer;padding:10px}
+.contact{text-decoration:underline;padding:0}
+#restart{align-self:flex-start}
+#options{display:flex;flex-direction:column;align-items:center}
+#happ-copy{display:flex;align-items:center;gap:14px;width:100%;padding:17px;border-radius:18px;border:1px solid #dfe4f2;background:white;color:#1b2440;font:inherit;cursor:pointer}
+#preview{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+#terms b{color:var(--blue)}
 </style>
 </head>
 <body>
@@ -164,10 +175,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 
 <!-- Установка -->
 <section class="view" id="v-setup">
-  <div class="platform">
-    <button id="android-mode" onclick="selectMode(false)">Evermore Android</button>
-    <button id="happ-mode" onclick="selectMode(true)">HAPP</button>
-  </div>
+  <button class="inline" id="restart" onclick="startSetup()">← Сначала</button>
   <div class="steps" id="dots"><i></i><i></i><i></i></div>
   <h1 id="s-title"></h1>
   <p class="sub" id="s-sub"></p>
@@ -176,7 +184,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <div class="arc" id="s-arc"></div>
     <div class="orb off" id="s-icon"></div>
   </div>
-  <button class="btn" id="s-main"></button>
+  <div id="options"></div><button class="btn" id="s-main"></button>
   <button class="btn ghost" id="s-next"></button>
 </section>
 
@@ -184,14 +192,17 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 <section class="view" id="v-key">
   <div class="card">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
-    <h2>Ваш личный ключ</h2>
-    <p>Не передавайте ключ другим. Для HAPP на телефоне и компьютере используйте одну личную ссылку.</p>
+    <h2>Подписка HAPP</h2>
+    <p>Одна ссылка для ваших устройств. Не передавайте её другим людям.</p>
   </div>
-  <div class="row" onclick="openApk()"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></div><div><b>Android</b><small>Evermore VPN — скачать APK</small></div></div>
-  <div class="row" onclick="go('setup',true)"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><div><b>HAPP · Телефон и ПК</b><small>Установить и подключить на ПК →</small></div></div>
-  <div style="flex:1"></div>
-  <p class="sub" id="happ-help">В HAPP добавьте подписку через «+». Устройство добавится автоматически. Включите передачу HWID.</p>
-  <button class="btn" id="happ-copy" onclick="copySubscription()">Скопировать ссылку HAPP</button>
+  <button id="happ-copy" aria-label="Скопировать ссылку на подписку" onclick="copySubscription()" disabled>
+    <span id="preview">Загрузка…</span>
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>
+  </button>
+  <p class="sub" style="margin:9px 0 24px">Ваша ссылка на подписку</p>
+  <button class="btn" id="import" onclick="addHapp()" disabled>Добавить в HAPP</button>
+  <button class="btn ghost" onclick="go('setup')">Установка и настройка</button>
+  <p class="sub" id="happ-help">Если HAPP не открылся, скопируйте ссылку выше и в HAPP нажмите «+» → «Из буфера обмена». Разрешите передачу HWID для привязки устройства.</p>
 </section>
 
 <!-- Поддержка -->
@@ -201,10 +212,27 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <h2>Поддержка</h2>
     <p>Ответы на частые вопросы — или напишите напрямую, поможем.</p>
   </div>
-  <details class="faq"><summary>VPN включён, но ничего не грузит</summary><p>Выключите и включите VPN кнопкой в приложении. Если не помогло — откройте «Журнал» в Evermore VPN, нажмите копирование и пришлите текст в поддержку.</p></details>
-  <details class="faq"><summary>Где взять подписку?</summary><p>Во вкладке «Ключ» нажмите «Скопировать ссылку HAPP» или отправьте боту /happ. Команда /key предназначена только для Evermore Android.</p></details>
-  <details class="faq"><summary>Как продлить подписку?</summary><p>На главной нажмите «Продлить подписку» — бот покажет реквизиты СБП. После перевода нажмите «Я оплатил», и подписка продлится после проверки.</p></details>
-  <details class="faq"><summary>Работает ли на iPhone?</summary><p>Да. В боте отправьте /happ, скопируйте личную ссылку HTTPS и импортируйте её через «+» в HAPP.</p></details>
+  <details class="faq"><summary>Нашли баг? Получите бонус!</summary>
+    <p>Расскажите о проблеме в <a class="contact">поддержке</a>. Укажите модель устройства и шаги, после которых появилась ошибка. Мы разберёмся в причине и за подтверждённый баг начислим до <b>30 бесплатных дней</b> на ваш аккаунт.</p>
+    <p>Не присылайте личную ссылку, ключи и пароли. Перед отправкой скриншота скройте их.</p>
+  </details>
+  <details class="faq"><summary>VPN включён, но сайты не открываются</summary><p>Проверьте интернет без VPN и автоматическую настройку времени. Обновите подписку в HAPP и подключитесь снова. Если проблема осталась, напишите в <a class="contact">поддержку</a>.</p></details>
+  <details class="faq"><summary>Где взять подписку?</summary><p>В третьей вкладке нажмите «Добавить в HAPP» или скопируйте ссылку. Её также выдаёт команда /happ. Для Evermore на Android используйте /key.</p></details>
+  <details class="faq"><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» на главной и следуйте инструкциям бота. Автоматических списаний нет.</p></details>
+  <!-- При изменении тарифов, устройств, пробного периода, оплаты, бонусов или обработки данных обновите условия и дату. -->
+  <details class="faq" id="terms"><summary>Пользовательское соглашение</summary>
+    <p>Evermore VPN · Редакция от 20 декабря 2026 года</p>
+    <p><b>Назначение сервиса</b><br>Evermore VPN предоставляет доступ к защищённому сетевому соединению. Соблюдайте законы страны использования. Сервис не предназначен для обхода установленных законом ограничений. HAPP — независимое приложение со своими условиями.</p>
+    <p><b>Пробный доступ</b><br>Если бот предлагает пробный период, новый пользователь может активировать его один раз на 72 часа. По окончании деньги не списываются.</p>
+    <p><b>Заказ и продление</b><br>Перед оплатой проверьте срок и итоговую сумму в рублях в боте. Оплачивая заказ, вы принимаете его условия. После подтверждения оплаты бот активирует выбранный доступ. Продление оформляется вручную. Обновление профиля в HAPP не продлевает подписку и не требует оплаты. Новые цены не меняют уже оплаченный заказ.</p>
+    <p><b>Устройства</b><br>Для личного использования включены один телефон (Android или iOS), один телевизор и один компьютер. Дополнительное место для повторной категории стоит 90 ₽ за 30 дней. Всего доступно до шести устройств. Покупка места не продлевает основной доступ. Управление устройствами — /devices.</p>
+    <p><b>Бонусы</b><br>Если новый пользователь впервые запустил бота по приглашению, после первой оплаты основной подписки оба получают по 7 дней один раз. Пробный доступ, дополнительные места и продления не учитываются. За подтверждённую ошибку поддержка определяет размер бонуса в пределах 30 дней.</p>
+    <p><b>Правила использования</b><br>Храните ссылку и ключ в секрете. Передача доступа другим людям, перепродажа, спам, атаки и несанкционированное сканирование запрещены. При нарушении правил или превышении лимита мы можем ограничить доступ. Если вы считаете блокировку ошибочной, обратитесь в <a class="contact">поддержку</a>.</p>
+    <p><b>Качество связи</b><br>На скорость и задержку влияют сеть, провайдер и устройство. При обслуживании серверов возможны перерывы. Мы не гарантируем конкретный пинг или доступность сторонних сайтов.</p>
+    <p><b>Отказ и возврат</b><br>Вы можете в любое время отказаться от услуги через <a class="contact">поддержку</a>. Укажите дату и номер заказа. При расчёте возврата учитываются оказанные услуги и документально подтверждённые расходы в пределах применимого закона. Эти условия не ограничивают законные права потребителя.</p>
+    <p><b>Данные и конфиденциальность</b><br>Для выдачи доступа и учёта заказов используются Telegram ID, имя, имя пользователя, сроки подписки, сведения о платежах и приглашениях. Для привязки и контроля лимитов обрабатываются идентификатор устройства (HWID), тип устройства и технические данные подключения. Для статистики учитывается объём переданных данных.</p>
+    <p>При работе сервиса участвуют Telegram, хостинг, выбранное приложение и при оплате платёжный провайдер. Их собственные правила обработки данных могут отличаться. Чтобы уточнить, исправить или удалить данные либо отозвать согласие, напишите в <a class="contact">поддержку</a>. Для отдельных сведений могут действовать обязательные сроки хранения.</p>
+  </details>
   <button class="btn" onclick="support()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg>Написать в поддержку</button>
 </section>
 
@@ -232,7 +260,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <button class="on" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg></button>
   <button data-v="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   <button data-v="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.4a7 7 0 0111.6 0"/></svg></button>
-  <button data-v="refs" aria-label="Рефералы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C12 3 6 1 6 5q0 3 6 3c0-5 6-7 6-3q0 3-6 3"/></svg><small>Рефералы</small></button>
+  <button data-v="refs" aria-label="Рефералы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C12 3 6 1 6 5q0 3 6 3c0-5 6-7 6-3q0 3-6 3"/></svg></button>
   <button data-v="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg></button>
 </nav>
 <dialog id="device-sheet" aria-labelledby="device-title">
@@ -388,32 +416,27 @@ async function getSubscription(data) {
 let subscription = '';
 const readySubscription = getSubscription(D).catch(()=> '').then(url=>{
   subscription=url;
-  if (!D.devices) $('happ-help').textContent='Добавьте ссылку через «+» в HAPP. Привязка автоматическая.';
+  $('preview').textContent=url || 'Ссылка недоступна';
+  $('import').disabled=$('happ-copy').disabled=!url;
   if (!url) $('happ-help').textContent = 'Отправьте боту /happ или откройте новое сообщение через /start.';
   return url;
 });
-const happInstructions = 'Скопируйте ссылку. В HAPP нажмите «+» → «Из буфера обмена». Привязка автоматическая. Нужна отправка HWID.';
-const happLabel = 'Скопировать ссылку HAPP';
-const isWindows = /Windows NT/i.test(navigator.userAgent);
-let useHapp = true;
-function selectMode(value) {
-  useHapp = value;
-  $('android-mode').setAttribute('aria-pressed', String(!value));
-  $('happ-mode').setAttribute('aria-pressed', String(value));
-  step(0);
-}
-function go(v, mode=useHapp) {
+document.querySelectorAll('.contact').forEach(a=>{
+  a.href=D.s || '#';
+  a.onclick=e=>{e.preventDefault();support()};
+});
+function go(v) {
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  if (v === 'setup') selectMode(mode);
+  if (v === 'setup') startSetup();
   haptic();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1800); }
 function openExternal(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
-function openApk() { if (D.a) openExternal(D.a); }
-function support() { if (D.s) { tg ? tg.openTelegramLink(D.s) : openExternal(D.s); } }
+function openApk() { if (D.a) openExternal(D.a); else toast('Запросите приложение у бота'); }
+function support() { if (!D.s) return toast('Откройте приложение из бота через /start'); if (D.s) { tg ? tg.openTelegramLink(D.s) : openExternal(D.s); } }
 function pay() { haptic('medium'); if (D.b) { const u = `https://t.me/${D.b}?start=pay`; if (tg) { tg.openTelegramLink(u); tg.close(); } else openExternal(u); } }
 function copySubscription() {
   const copy = url => url ? writeValue(url,'Ссылка подписки скопирована') : toast('Запросите ссылку у бота через /happ');
@@ -441,36 +464,83 @@ const ICON = {
   key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:56px;height:56px"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg>',
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:60px;height:60px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
 };
-const STEPS = [
-  { t: 'Приложение', s: 'Установите Evermore VPN<br>и вернитесь к этому экрану', i: ICON.dl,
-    main: ['Установить приложение', () => openApk()], next: 'Следующий шаг →' },
-  { t: 'Ключ', s: 'Скопируйте ключ, откройте Evermore VPN<br>и нажмите «Ссылка»', i: ICON.key,
-    main: ['Ключ для Evermore Android', copyAndroidKey], next: 'Следующий шаг →' },
-  { t: 'Готово!', s: 'Нажмите на круглую кнопку<br>включения в Evermore VPN', i: ICON.ok,
-    main: ['Завершить настройку', () => go('home')], next: null },
-];
-const HAPP_STEPS = [
-  isWindows ? { t: 'HAPP для Windows', s: 'Установите HAPP на ПК и вернитесь сюда.<br>Если он уже есть, переходите к ключу.', i: ICON.dl,
-    main: ['Скачать HAPP · Windows x64', () => openExternal('https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe')], next: 'HAPP установлен →' } :
-  { t: 'Установите HAPP', s: 'Выберите версию для своего устройства.<br>Если HAPP уже установлен, переходите дальше.', i: ICON.dl,
-    main: ['Сайт HAPP', () => openExternal('https://happ.info/')], next: 'HAPP установлен →' },
-  { t: 'Ссылка подписки', s: happInstructions, i: ICON.key,
-    main: [happLabel, copySubscription], next: 'Подписка добавлена →' },
-  { t: 'Подключите VPN', s: 'В HAPP выберите «🇫🇮 Финляндия» в Evermore VPN<br>и нажмите кнопку подключения.', i: ICON.ok,
-    main: ['На главную', () => go('home')], next: null }
-];
-let cur = 0;
-function step(n) {
-
-  cur = n; const st = (useHapp ? HAPP_STEPS : STEPS)[n];
-  $('s-title').textContent = st.t; $('s-sub').innerHTML = st.s;
-  $('s-icon').innerHTML = st.i; $('s-icon').style.color = n === 2 ? 'var(--good)' : 'var(--blue)';
-  $('s-arc').style.display = n === 2 ? 'none' : '';
-  $('s-main').textContent = st.main[0]; $('s-main').onclick = st.main[1];
-  $('s-next').style.display = st.next ? '' : 'none';
-  if (st.next) { $('s-next').textContent = st.next; $('s-next').onclick = () => { haptic(); step(n + 1); }; }
-  document.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('on', i <= n));
-  if (n === 2) confetti();
+function addHapp(){
+  if(!subscription) return toast('Запросите ссылку через /happ');
+  // Telegram accepts HTTPS. Keep the personal URL out of the web server request.
+  const page=new URL('happ.html',location.href);
+  page.hash=subscription;
+  openExternal(page.href);
+}
+const stores={
+  Android:['Google Play','https://play.google.com/store/apps/details?id=com.happproxy'],
+  iOS:['App Store · Россия','https://apps.apple.com/ru/app/happ-lite/id6799917773'],
+  Windows:['Windows x64','https://github.com/Happ-proxy/happ-desktop/releases/latest/download/setup-Happ.x64.exe'],
+  'Другие':['Сайт HAPP','https://www.happ.su/main/ru']
+};
+function detect(){
+  const ua=navigator.userAgent, platform=tg?.platform;
+  if(/Android/i.test(ua)||platform?.startsWith('android')) return 'Android';
+  if(/iPhone|iPad|iPod/i.test(ua)||platform==='ios'||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)) return 'iOS';
+  if(/Windows NT/i.test(ua)) return 'Windows';
+  return 'Другие';
+}
+function screenStep(n,title,desc,actions,extras=[],icon='dl'){
+  $('v-setup').scrollTop=0;
+  $('restart').hidden=n===0;
+  $('s-title').textContent=title;
+  $('s-sub').textContent=desc;
+  $('s-icon').innerHTML=ICON[icon];
+  $('s-icon').style.color=icon==='ok'?'var(--good)':'var(--blue)';
+  $('s-arc').style.display=icon==='ok'?'none':'';
+  function bind(btn,action){
+    btn.style.display=action?'':'none';
+    if(action){btn.textContent=action[0];btn.onclick=action[1]}
+  }
+  bind($('s-main'),actions[0]); bind($('s-next'),actions[1]);
+  $('options').replaceChildren(...extras.map(action=>{
+    const b=document.createElement('button');b.className='inline';bind(b,action);return b;
+  }));
+  document.querySelectorAll('#dots i').forEach((d,i)=>d.classList.toggle('on',i<=n));
+}
+function startSetup(){
+  const os=detect();
+  screenStep(0,'Где установить VPN?',os==='Другие'?'Выберите устройство для подключения.':'Определили систему · '+os,[
+    ['На этом устройстве',()=>choose(os,false)],['На другом устройстве',otherDevice]]);
+}
+function otherDevice(){
+  const choices=Object.keys(stores).map(os=>[os,()=>choose(os,true)]);
+  screenStep(1,'Выберите систему','На каком устройстве будете пользоваться VPN?',choices.slice(0,2),choices.slice(2));
+}
+function choose(os,remote){
+  if(os!=='Android') return install(os,remote,false);
+  screenStep(1,'Приложение для Android','HAPP работает с подпиской. Для Evermore VPN нужен отдельный ключ из бота.',[
+    ['HAPP',()=>install(os,remote,false)],['Evermore VPN',()=>install(os,remote,true)]]);
+}
+function install(os,remote,native){
+  const [store,url]=stores[os], name=native?'Evermore VPN':'HAPP';
+  const extra=[];
+  if(os==='iOS') extra.push(['App Store · Другие регионы',()=>openExternal('https://apps.apple.com/us/app/happ-proxy-utility/id6504287215')]);
+  if(os==='Windows') extra.push(['Windows ARM64',()=>openExternal(url.replace('x64','arm64'))]);
+  if(remote){
+    const link=native?D.a:url;
+    screenStep(1,name+' · '+os,'Откройте бота на нужном устройстве и отправьте '+(native?'/key. Вставьте ключ в Evermore VPN.':'/happ. Добавьте ссылку через «+» в HAPP. На телевизоре можно использовать QR-код из HAPP, если он доступен.')+' Ссылку на установку можно отправить себе.',[
+      ['Скопировать адрес установки',()=>link?writeValue(link,'Адрес установки скопирован'):toast('Откройте бота')],
+      [native?'Получить ключ':'Скопировать подписку',native?copyAndroidKey:copySubscription]], [['Завершить настройку',()=>done(native)]]);
+    return;
+  }
+  if(!native) extra.push(['Уже установлен · Добавить в HAPP',addHapp]);
+  screenStep(1,name+' · '+os,'После установки вернитесь сюда, чтобы '+(native?'получить ключ.':'добавить подписку.'),[
+    [native?'Скачать Evermore APK':'Скачать · '+store,native?openApk:()=>openExternal(url)],
+    [name+' установлен →',()=>connect(native)]],extra);
+}
+function connect(native){
+  screenStep(1,native?'Ключ Evermore':'Добавьте подписку',native?'Получите ключ и вставьте его в разделе «Ссылка» приложения Evermore VPN.':'Разрешите открыть HAPP и передачу HWID. Если переход не сработал, скопируйте ссылку и нажмите «+» → «Из буфера обмена» в HAPP.',[
+    [native?'Получить ключ':'Добавить в HAPP',native?copyAndroidKey:addHapp],
+    ['Готово',()=>done(native)]],native?[]:[['Скопировать ссылку',copySubscription]],'key');
+}
+function done(native){
+  screenStep(2,'Готово!',native?'Нажмите кнопку подключения в Evermore VPN.':'В HAPP выберите «🇫🇮 Финляндия» в профиле Evermore VPN и нажмите кнопку подключения.',[['На главную',()=>go('home')]],[],'ok');
+  confetti();
 }
 function confetti() {
   const stage = $('s-stage'), cols = ['#4C7BF4','#7A5AF0','#3DD68C','#F0B43C','#FF6B80','#5AA8E8'];

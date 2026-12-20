@@ -44,6 +44,7 @@ with tempfile.TemporaryDirectory() as temp:
         c.request(method,path)
         r=c.getresponse()
         assert r.status==status,(r.status,status)
+        if status==200 and path.startswith('/sub/'): assert r.getheader('Profile-Update-Interval')=='1'
         if method=='HEAD':
             assert r.getheader('Subscription-Userinfo')==f"upload=160; download=1300; total=0; expire={user['expires']}"
         body=r.read()

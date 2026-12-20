@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         if expires and status==200:
             self.send_header('Profile-Title', 'Evermore VPN')
             self.send_header('Content-Disposition', 'attachment; filename="Evermore VPN"')
-            self.send_header('Profile-Update-Interval', '6')
+            self.send_header('Profile-Update-Interval', '1')
             self.send_header('Subscription-Userinfo', f'upload={upload}; download={download}; total=0; expire={expires}')
         self.end_headers()
         if self.command == 'GET':
