@@ -169,6 +169,18 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     LaunchedEffect(Unit) { Updater.check(ctx, silent = true) }
 
     var url by remember { mutableStateOf(Prefs.url(ctx)) }
+    var importing by remember { mutableStateOf(false) }
+    fun importProfile() {
+        if (importing) return
+        importing = true
+        scope.launch {
+            try {
+                pasteUrl(ctx)?.let { url = it }
+            } finally {
+                importing = false
+            }
+        }
+    }
     val server = remember(url) { parseServer(url) }
     var ping by remember { mutableStateOf<Long?>(null) }
     var pinging by remember { mutableStateOf(false) }
@@ -298,12 +310,12 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                             Text("Добавь свой сервер", color = Palette.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Скопируй ссылку с сервера (команда evermore-vpn show) и нажми кнопку ниже. Ссылка хранится только на этом телефоне.",
+                                "Скопируй личную ссылку из /key в боте. При добавлении эта установка займёт место телефона.",
                                 color = Palette.textDim, fontSize = 14.sp, lineHeight = 19.sp
                             )
                             Spacer(Modifier.height(16.dp))
                             GlassButton("Вставить из буфера", Icons.Rounded.ContentPaste, Modifier.fillMaxWidth()) {
-                                pasteUrl(ctx)?.let { url = it }
+                                importProfile()
                             }
                         }
                     }
@@ -326,7 +338,7 @@ fun EvermoreScreen(onToggle: () -> Unit) {
                                 GlassButton("Пинг", Icons.Rounded.NetworkPing, Modifier.weight(1f)) { doPing() }
                                 GlassButton("Ссылка", Icons.Rounded.ContentPaste, Modifier.weight(1f)) {
                                     if (on) VpnState.error.value = "Сначала отключись"
-                                    else pasteUrl(ctx)?.let { url = it }
+                                    else importProfile()
                                 }
                                 GlassButton("Журнал", Icons.Rounded.Terminal, Modifier.weight(1f)) { showLog = !showLog }
                             }
@@ -427,10 +439,24 @@ fun EvermoreScreen(onToggle: () -> Unit) {
     }
 }
 
-private fun pasteUrl(ctx: Context): String? {
+private suspend fun pasteUrl(ctx: Context): String? {
     val cm = ctx.getSystemService(ClipboardManager::class.java)
     val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim().orEmpty()
-    val link = Regex("(ss|vless|vmess)://\\S+").find(text)?.value
+    val link = if (subscriptionPattern.matches(text)) {
+        VpnState.error.value = "Проверяем подписку…"
+        try {
+            withContext(Dispatchers.IO) { resolveSubscription(ctx, text) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            VpnState.error.value = when (e) {
+                is ProfileDenied -> "Проверь лимит и блокировки в /devices. Если место есть, повтори через 15 секунд."
+                is ProfileExpired -> "Проверь срок подписки и запроси /key заново"
+                else -> "Не удалось загрузить подписку. Проверь интернет и повтори."
+            }
+            return null
+        }
+    } else Regex("(ss|vless|vmess)://\\S+").find(text)?.value
     if (link == null || parseServer(link) == null) {
         VpnState.error.value = "В буфере нет ссылки на сервер"
         return null

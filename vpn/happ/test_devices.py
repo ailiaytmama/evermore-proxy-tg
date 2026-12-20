@@ -45,7 +45,19 @@ with tempfile.TemporaryDirectory() as tmp:
         access=json.loads(server.DATA.read_text())[token][1]
         return server.authorize({'X-HWID':'device-test-'+str(n),'X-Device-OS':platform},token,access)
     b['sync_xray']()
+    legacy=str(uuid.uuid4())
+    db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(10,'native','Evermore Android',?)",(legacy,))
+    db.commit()
+    b['sync_xray']()
+    assert legacy not in (root/'clients.json').read_text() and not b['bound'](10)
+    b['native_key'](u)
+    assert path in out[-1][1] and 'vmess://' not in out[-1][1]
     first=feed(1,'Android')
+    assert first
+    b['incoming'](token,'b'*64,'Android')
+    assert len(b['bound'](10))==1
+    assert b['bound'](10)[0]['key']!=legacy
+    print('PASS legacy revoked, /key subscription only, second Android denied')
     assert first and first==feed(1,'Android')
     assert feed(2,'Windows') and feed(3,'Android TV')
     b['incoming'](token,'a'*64,'iOS')

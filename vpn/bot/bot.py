@@ -217,7 +217,7 @@ def limit(uid):
 
 def bound(uid):
     with lock:
-        return db.execute("SELECT * FROM bindings WHERE uid=? AND retired=0 ORDER BY id",(uid,)).fetchall()
+        return db.execute("SELECT * FROM bindings WHERE uid=? AND retired=0 AND fingerprint!='native' ORDER BY id",(uid,)).fetchall()
 
 
 def category(platform):
@@ -376,17 +376,10 @@ def native_key(u,confirm=False):
     uid=u['id']
     if not active(u):
         return ask_code(uid)
-    with lock, db:
-        trim_devices(uid)
-        rows=bound(uid)
-        key=next((x['key'] for x in rows if x['fingerprint']=='native'),None)
-        if not key and can_add(uid,'Android'):
-            key=str(uuidlib.uuid4())
-            db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES (?,'native','Evermore Android',?)",(uid,key))
-    if not key:
-        return show_devices(u)
-    refresh_devices(uid)
-    send(uid,f"Личный ключ Evermore Android. Не пересылайте его.\n<code>{esc(vpn_link(key))}</code>")
+    link=happ_subscription(u)
+    if not link:
+        return send(uid,"Подписка недоступна. Обратитесь в поддержку.")
+    send(uid,f"Обновите Evermore VPN для Android. Скопируйте ссылку и нажмите «Ссылка» в приложении. Каждая установка занимает место телефона. Управление — /devices. Не пересылайте ссылку.\n<code>{esc(link)}</code>")
 
 
 def sync_xray(force=False):

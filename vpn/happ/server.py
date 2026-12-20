@@ -56,7 +56,7 @@ def export(base=BASE, target=DATA, meter=None):
             for hw,client,retired,platform in db.execute('SELECT fingerprint,key,retired,platform FROM bindings WHERE uid=? ORDER BY id',(uid,)):
                 counters=totals.get(hashlib.sha256(client.encode()).hexdigest(),[0,0])
                 usage=[a+b for a,b in zip(usage,counters)]
-                if not retired:
+                if not retired and hw!='native':
                     kind='PC' if platform in ('Windows','macOS','Linux','PC') else ('TV' if platform=='TV' else 'phone')
                     if kind in kinds:
                         if not deadlines: continue
@@ -64,8 +64,7 @@ def export(base=BASE, target=DATA, meter=None):
                     else:
                         kinds.add(kind)
                         until=expiry
-                    if hw!='native':
-                        access[hw]=[until,profile(client)]
+                    access[hw]=[until,profile(client)]
             profiles[token]=[int(expiry),access,*usage]
     tmp = target.with_suffix('.tmp')
     tmp.write_text(json.dumps(profiles))
