@@ -71,7 +71,7 @@ class ReferralTests(unittest.TestCase):
             self.msg(i,self.link)
             pid=self.invoice(i,str(i))
             self.assertIsNone(self.b['settle'](pid))
-        self.b['kassa']=lambda *a,**kw: {'Status':'CONFIRMED'}
+        self.b['kassa']=lambda *a,**kw: {'Status':'CONFIRMED','PaymentId':kw['PaymentId'],'Amount':10000}
         self.b['kassa_poll']()
         self.b['kassa_poll']()
         self.assertEqual(self.end(10),before+14*86400)

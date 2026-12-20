@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS referrals (
   guest INTEGER PRIMARY KEY, host INTEGER NOT NULL, joined INTEGER NOT NULL,
   payment INTEGER UNIQUE, CHECK(guest<>host));
 CREATE INDEX IF NOT EXISTS referrals_host ON referrals(host);
+CREATE TABLE IF NOT EXISTS payment_wait (
+ uid INTEGER PRIMARY KEY, pid INTEGER UNIQUE, started INTEGER, previous INTEGER);
 CREATE TABLE IF NOT EXISTS pays (
   id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, months INTEGER, amount INTEGER,
   status TEXT, created INTEGER);
@@ -69,6 +71,9 @@ def kv(k, default=None):
     with lock:
         r = db.execute("SELECT v FROM kv WHERE k=?", (k,)).fetchone()
     return r["v"] if r else default
+
+
+PAYMENTS = kv("manual_switch", "1" if PAYMENTS else "0") == "1"
 
 
 def set_kv(k, v):
@@ -602,11 +607,32 @@ def upsert_user(frm, token=None):
         return user(uid), result
 
 
+WAIT_SECONDS = 12 * 3600
+
+
+def finish_wait(uid, accepted=False):
+    # Caller owns transaction. Only undo our own temporary expiry.
+    w = db.execute("SELECT * FROM payment_wait WHERE uid=?", (uid,)).fetchone()
+    if not w:
+        return
+    deadline = w["started"] + WAIT_SECONDS
+    now = int(time.time())
+    end = w["previous"]
+    if accepted:
+        end = max(end, w["started"]) + min(WAIT_SECONDS, max(0, now - w["started"]))
+    db.execute("UPDATE users SET expires=?, warned=0 WHERE id=? AND expires=?",
+               (end, uid, max(deadline, w["previous"])))
+    db.execute("DELETE FROM payment_wait WHERE uid=?", (uid,))
+
+
 def credit(uid, days):
     # Caller holds the lock and owns the transaction.
     u = user(uid)
     if not u:
         raise ValueError("Unknown subscription")
+    # Independent gifts/credits must survive a subsequent rejection.
+    finish_wait(uid)
+    u = user(uid)
     base = max(int(time.time()), u["expires"] or 0)
     end = FOREVER if days is None or base >= FOREVER else base + days * 86400
     db.execute("UPDATE users SET expires=?, warned=0, uuid=COALESCE(uuid, ?) WHERE id=?",
@@ -635,6 +661,8 @@ def settle(pid, automatic=False):
             qty=db.execute("SELECT qty FROM device_pay WHERE pid=?",(pid,)).fetchone()[0]
             grant_terms(uid,qty)
             return user(uid)
+        finish_wait(uid, accepted=True)
+        db.execute("DELETE FROM kv WHERE k=?", (f"wait_used:{uid}",))
         bonus = db.execute("""UPDATE referrals SET payment=? WHERE guest=? AND payment IS NULL
           AND NOT EXISTS (SELECT 1 FROM pays WHERE uid=? AND months>0 AND status='ok' AND id<>?)""",
           (pid,uid,uid,pid)).rowcount
@@ -822,6 +850,8 @@ def pay_plan(u, months, msg_id, qty=0):
         amount=prices()[0 if months==1 else 1]
         title=f"Подписка · {months} мес."
     with lock,db:
+        if not qty and db.execute("SELECT 1 FROM pays WHERE uid=? AND months>0 AND status='pending' AND ext IS NULL",(u["id"],)).fetchone():
+            return send(u["id"],"Предыдущий перевод ещё проверяется. Повторно платить не нужно.")
         if qty and db.execute("SELECT 1 FROM pays WHERE uid=? AND months=0 AND status IN ('new','pending') AND created>?",(u['id'],time.time()-1800)).fetchone():
             return send(u["id"],"У вас уже есть счёт на устройства. Проверьте предыдущее сообщение.")
         pid=db.execute("INSERT INTO pays(uid,months,amount,status,created) VALUES(?,?,?,'new',?)",
@@ -869,20 +899,47 @@ def pay_plan(u, months, msg_id, qty=0):
         text += "\n" + w + "\n"
     text += "\nНажмите на строку, чтобы скопировать. После перевода нажмите «Я оплатил» — " \
             "заказ будет активирован после проверки платежа."
+    if not qty:
+        text += "\nНа время ручной проверки возможен доступ до 12 часов. Повторная заявка его не продлевает."
     reply(text, [[{"text": "✅ Я оплатил", "callback_data": f"paid:{pid}"}],
                                   [{"text": "Отмена", "callback_data": f"cancel:{pid}"}]])
 
 
 def pay_done(u, pid, msg_id):
-    with lock:
-        p = db.execute("SELECT * FROM pays WHERE id=? AND uid=?", (pid, u["id"])).fetchone()
+    uid = u["id"]
+    now = int(time.time())
+    note = ""
+    if not PAYMENTS or not manual_on() or kassa_on():
+        return send(uid, "Ручная проверка недоступна. Если уже оплатили, обратитесь в поддержку.")
+    with lock, db:
+        p = db.execute("SELECT * FROM pays WHERE id=? AND uid=? AND ext IS NULL AND amount>0", (pid, uid)).fetchone()
         if not p or p["status"] != "new":
             return
+        if p["months"] and db.execute("SELECT 1 FROM pays WHERE uid=? AND months>0 AND status='pending' AND ext IS NULL",(uid,)).fetchone():
+            return send(uid, "Платёж уже проверяется. Если перевели дважды, напишите в поддержку.")
         db.execute("UPDATE pays SET status='pending' WHERE id=?", (pid,))
-        db.commit()
+        if p["months"] in (1,3):
+            # One advance per successful base payment, including the first attempt.
+            used = db.execute("SELECT 1 FROM kv WHERE k=?", (f"wait_used:{uid}",)).fetchone()
+            prev = user(uid)["expires"] or 0
+            if not used and prev < FOREVER:
+                db.execute("INSERT INTO kv VALUES(?,?)",(f"wait_used:{uid}",str(pid)))
+                db.execute("INSERT INTO payment_wait VALUES(?,?,?,?)",(uid,pid,now,prev))
+                deadline = now + WAIT_SECONDS
+                if prev < deadline:
+                    db.execute("UPDATE users SET expires=?, warned=2, uuid=COALESCE(uuid,?) WHERE id=?",
+                               (deadline,str(uuidlib.uuid4()),uid))
+                until = datetime.fromtimestamp(deadline, MSK).strftime("%d.%m %H:%M")
+                note = f"На время проверки доступ до {until} МСК, если подписка не действует дольше. При отказе временный доступ снимается. После подтверждения начислим полный срок. /happ\n"
+    if note:
+        try:
+            sync_xray()
+            set_menu(user(uid))
+        except Exception:
+            note = "Обновление доступа задерживается. Обратитесь в поддержку.\n"
     edit(u["id"], msg_id, f"⏳ Платёж <code>EVM-{pid}</code> на {money(p['amount'], pid)} отправлен на проверку.\n\n"
                           "📎 Пришлите сюда скриншот перевода — так проверим быстрее.\n"
-                          "Как только платёж подтвердят, придёт сообщение.")
+                          f"{note}Как только платёж подтвердят, придёт сообщение.")
     if True:
         notify_admins(f"💰 <b>Платёж EVM-{pid}</b>\n{esc(u['name'])}"
                 f"{' @' + u['username'] if u['username'] else ''} (id <code>{u['id']}</code>)\n"
@@ -907,6 +964,11 @@ def pay_decide(pid, ok, msg_id, who):
             if not db.execute("UPDATE pays SET status='rejected' WHERE id=? AND status='pending' AND ext IS NULL", (pid,)).rowcount:
                 return
             p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
+            if p["months"]:
+                finish_wait(p["uid"])
+        if p["months"]:
+            sync_xray()
+            set_menu(user(p["uid"]))
         send(p["uid"], f"❌ Платёж <code>EVM-{pid}</code> не найден. Если вы точно оплатили — напишите в поддержку.",
              [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
         edit(o, msg_id, f"❌ EVM-{pid}: отклонено") or send(o, f"❌ EVM-{pid}: отклонено")
@@ -916,6 +978,7 @@ def pay_decide(pid, ok, msg_id, who):
 ADMIN_HELP = (
     "🛠 <b>Панель владельца</b>\n\n"
     "/invite <i>дней</i> <i>штук</i> — код-приглашение (по умолч. 30 дней, 1 активация)\n"
+    "/pending — платежи на проверке\n"
     "/users — все пользователи\n"
     "/extend <i>id</i> <i>дней</i> — продлить вручную\n"
     "/revoke <i>id</i> — отключить и забрать ключ\n"
@@ -933,9 +996,32 @@ ADMIN_HELP = (
 
 
 def admin(chat, cmd, args, raw_text=""):
-    if not PAYMENTS and cmd.startswith(("/set","/del")) and cmd != "/deladmin":
+    global PAYMENTS
+    if cmd in ("/manual_on", "/manual_off"):
+        if chat != owner_id():
+            return send(chat, "Только владелец может переключить оплату.")
+        if kassa_on():
+            return send(chat, "Настроена Т-Касса. Для ручной оплаты сначала отключите её через /delkassa.")
+        enabled = cmd == "/manual_on"
+        if enabled and manual_on() and args != ["confirm"]:
+            return send(chat, "Уже есть реквизиты. Сверьте их через /admin перед включением и отправьте /manual_on confirm.")
+        set_kv("manual_switch", int(enabled))
+        PAYMENTS = enabled
+        return send(chat, "Ручной режим включён. Проверьте /admin и укажите реквизиты через /setpay." if enabled else "Приём новых платежей выключен. Для сверки используйте /pending.")
+    if cmd == "/pending":
+        with lock:
+            rows = db.execute("SELECT * FROM pays WHERE status='pending' AND ext IS NULL ORDER BY id LIMIT 20").fetchall()
+        if not rows:
+            return send(chat, "Нет платежей на проверке.")
+        for row in rows:
+            pid = row["id"]
+            when = datetime.fromtimestamp(row["created"], MSK).strftime("%d.%m %H:%M")
+            send(chat, f"Заказ EVM-{pid} · {when} МСК · ID {row['uid']} · {money(row['amount'], pid)}. Сверьте зачисление в банке.",
+                 [[{"text":"✅ Подтвердить","callback_data":f"ok:{pid}"},{"text":"❌ Отклонить","callback_data":f"no:{pid}"}]])
+        return
+    if not PAYMENTS and cmd.startswith(("/set","/del")) and cmd not in ("/deladmin","/delkassa"):
         return send(chat,"Настройки оплаты отключены.")
-    if cmd == "/admin" and not PAYMENTS:
+    if cmd == "/admin" and not PAYMENTS and chat != owner_id():
         return send(chat,"/trial · /refs · /invite · /users · /extend · /revoke · /say · /addadmin · /deladmin")
     if cmd == "/admin":
         sp = kv("sbp_phone")
@@ -973,6 +1059,7 @@ def admin(chat, cmd, args, raw_text=""):
         with lock:
             db.execute("UPDATE bindings SET retired=1 WHERE uid=?",(uid,))
             db.execute("DELETE FROM pending_devices WHERE uid=?",(uid,))
+            finish_wait(uid)
             db.execute("UPDATE users SET expires=0, uuid=NULL WHERE id=?", (uid,))
             db.commit()
         sync_xray()
@@ -1205,7 +1292,13 @@ def housekeeping():
                 rows = db.execute("SELECT * FROM users WHERE expires>0 AND expires<?", (int(now + 3 * 86400),)).fetchall()
             for u in rows:
                 left = u["expires"] - now
-                if left <= 0 and u["warned"] < 3:
+                with lock:
+                    waiting = db.execute("SELECT 1 FROM payment_wait WHERE uid=?", (u["id"],)).fetchone()
+                if left <= 0 and waiting and u["warned"] < 3:
+                    send(u["id"], "Временный доступ истёк. Платёж ещё проверяется, повторно платить не нужно.")
+                    set_menu(u)
+                    lvl = 3
+                elif left <= 0 and u["warned"] < 3:
                     send(u["id"], "⌛️ Подписка закончилась. Продлите, чтобы VPN снова заработал.",
                          [[{"text":"💳 Продлить подписку","callback_data":"pay"}]] if PAYMENTS else None)
                     set_menu(u)
@@ -1221,12 +1314,12 @@ def housekeeping():
                 else:
                     continue
                 with lock:
-                    db.execute("UPDATE users SET warned=? WHERE id=?", (lvl, u["id"]))
+                    db.execute("UPDATE users SET warned=? WHERE id=? AND expires=?", (lvl, u["id"], u["expires"]))
                     db.commit()
             sync_xray()
         except Exception as e:
             print(f"[house] {e}", flush=True)
-        time.sleep(300)
+        time.sleep(30)
 
 
 def main():

@@ -122,6 +122,51 @@ with tempfile.TemporaryDirectory() as tmp:
     assert snapshot(10,4)['receipt']==[4,3]
     assert b['user'](10)['expires']==expiry+127*86400
     print('PASS checkout, outdated price, owner-only receipt, duplicate confirmation')
+    from unittest.mock import patch
+    b.update(kassa_on=lambda:False)
+    db.execute("INSERT INTO users (id,name) VALUES (30,'Grace')")
+    def submit():
+        pid=db.execute("INSERT INTO pays(uid,months,amount,status,created) VALUES(30,1,180,'new',?)",(int(time.time()),)).lastrowid
+        db.commit()
+        b['pay_done'](b['user'](30),pid,9)
+        return pid
+    def end():
+        return b['user'](30)['expires']
+    now=int(time.time())
+    with patch('time.time',return_value=now):
+        pid=submit()
+        assert end()==now+43200
+        again=submit()
+        b['pay_done'](b['user'](30),pid,9)
+        assert not b['settle'](again)
+        b['pay_decide'](pid,False,9,10)
+        assert end()==0
+        pid=submit()
+        assert end()==0
+        assert b['settle'](pid) and end()==now+30*86400
+        pid=submit()
+    with patch('time.time',return_value=now+3600):
+        assert b['settle'](pid) and end()==now+60*86400+3600
+        assert not b['settle'](pid)
+        db.execute("UPDATE users SET expires=0 WHERE id=30")
+        pid=submit()
+    with patch('time.time',return_value=now+50000):
+        assert not b['active'](b['user'](30))
+        assert b['settle'](pid) and end()==now+50000+30*86400
+        before=end()
+        pid=submit()
+        b['pay_decide'](pid,False,9,10)
+        assert end()==before
+    print('PASS 12h grace, rejection, retries, bonus, late confirmation, paid time preserved')
+    b["set_kv"]("owner",10)
+    b["admin"](20,"/manual_off",[])
+    assert b["PAYMENTS"]
+    b["admin"](10,"/manual_off",[])
+    assert not b["PAYMENTS"]
+    b["admin"](10,"/manual_on",[])
+    assert not b["PAYMENTS"]
+    b["admin"](10,"/manual_on",["confirm"])
+    assert b["PAYMENTS"] and b["kv"]("manual_switch")=="1"
     db.close()
 
     print('PASS devices, Xray list, manual and automatic orders, expiration, referral')

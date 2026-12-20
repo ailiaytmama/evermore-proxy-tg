@@ -26,6 +26,8 @@ cp -p "$bot" "$app" "$base/clients.json" "$base/xray.json" "$backup/"
 # Refuse to overwrite unknown edits. Apply the minimal diff with context if necessary.
 if cmp -s "$bot" ../bot/bot.py; then
   cp "$bot" "$backup/next.py"
+elif [[ $(sha256sum "$bot" | cut -d" " -f1) == a9fb6fae8652b684613fbaa1d8d12c7ea880ccf9969edce6482ff19f6f88de33 ]]; then
+  cp ../bot/bot.py "$backup/next.py"
 elif [[ $(sha256sum "$bot" | cut -d" " -f1) == e3a7c2bb77be9cd27f650fbadd2ef05461be802889b4a3c1d3dffbf741dd3952 ]]; then
   cp ../bot/bot.py "$backup/next.py"
 elif [[ $(sha256sum "$bot" | cut -d" " -f1) == 6fe5e9e4c6dab0e48eb13633c1dfed429bec2e63fecdd8d24b956c647183f34d ]]; then
