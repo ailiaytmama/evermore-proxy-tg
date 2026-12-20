@@ -104,6 +104,24 @@ with tempfile.TemporaryDirectory() as tmp:
     db.commit()
     b['settle'](3)
     assert b['user'](10)['expires']==expiry+37*86400
+    def snapshot(uid,receipt=None):
+        raw=b['webapp_url'](b['user'](uid),receipt).split('#d=')[1]
+        return json.loads(base64.urlsafe_b64decode(raw+'==='))
+    assert snapshot(10,3)['receipt']==[3,1] and 'receipt' not in snapshot(20,3)
+    b.update(kassa_on=lambda:False)
+    b['set_kv']('price3',480)
+    def order(amount):
+        b['on_message']({'chat':{'type':'private','id':10},'from':{'id':10,'first_name':'Owner'},'text':'/start renew3_'+str(amount)})
+    order(270)
+    assert db.execute('SELECT max(id) FROM pays').fetchone()[0]==3
+    order(480)
+    assert db.execute('SELECT amount FROM pays WHERE id=4').fetchone()[0]==480
+    assert 'receipt' not in snapshot(10,4)
+    callback('paid:4')
+    assert b['settle'](4) and not b['settle'](4)
+    assert snapshot(10,4)['receipt']==[4,3]
+    assert b['user'](10)['expires']==expiry+127*86400
+    print('PASS checkout, outdated price, owner-only receipt, duplicate confirmation')
     db.close()
 
     print('PASS devices, Xray list, manual and automatic orders, expiration, referral')

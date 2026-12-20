@@ -483,8 +483,8 @@ def show_refs(u):
          + link, main_kb(u) if active(u) else None, disable_notification=True)
 
 
-def webapp_url(u):
-    p1, _ = prices()
+def webapp_url(u, receipt=None):
+    p1, p3 = prices()
     data = {
         "n": u["name"] or "",
         "e": u["expires"],
@@ -495,9 +495,16 @@ def webapp_url(u):
         "b": bot_username(),
         "s": support_url(),
         "p": p1 if PAYMENTS else 0,
+        "plans": [p1,p3],
+        "checkout": bool(PAYMENTS and (manual_on() or kassa_on())),
         "paused": not PAYMENTS,
         "ref": referral_info(u["id"]),
     }
+    if receipt is not None:
+        with lock:
+            paid=db.execute("SELECT id,months FROM pays WHERE id=? AND uid=? AND status='ok'",(receipt,u["id"])).fetchone()
+        if paid:
+            data["receipt"]=[paid["id"],paid["months"]]
     raw = base64.urlsafe_b64encode(json.dumps(data, ensure_ascii=False).encode()).decode().rstrip("=")
     return f"{WEBAPP}#d={raw}"
 
@@ -512,9 +519,9 @@ def set_menu(u):
 
 
 # ───────────────────────── экраны ─────────────────────────
-def main_kb(u):
+def main_kb(u,receipt=None):
     return [
-        [{"text": "📱 Открыть приложение", "web_app": {"url": webapp_url(u)}}],
+        [{"text": "📱 Открыть приложение", "web_app": {"url": webapp_url(u,receipt)}}],
         *([[{"text":"💳 Продлить подписку","callback_data":"pay"}]] if PAYMENTS else []),
         *([[{"text":"📱 Устройства","callback_data":"devices"}]] if DEVICE_MODE else []),
         [{"text":"👥 Рефералы","callback_data":"refs"}],
@@ -756,7 +763,7 @@ def kassa_poll():
             u = settle(p["id"], automatic=True)
             if u:
                 send(u["id"], device_receipt(p["id"],u),
-                     main_kb(u))
+                     main_kb(u,p["id"]))
                 set_menu(u)
                 notify_admins(f"✅ Оплачено через СБП: EVM-{p['id']} · {p['amount']} ₽ · "
                               f"{esc(u['name'])}{' @' + u['username'] if u['username'] else ''} → до {fmt_date(u['expires'])}")
@@ -798,6 +805,10 @@ def pay_menu(chat, msg_id=None):
 
 
 def pay_plan(u, months, msg_id, qty=0):
+    def reply(text,kb):
+        if msg_id is None:
+            return send(u["id"],text,kb)
+        return edit(u["id"],msg_id,text,kb)
     if not PAYMENTS or not (manual_on() or kassa_on()):
         return pay_menu(u["id"])
     if qty:
@@ -823,7 +834,7 @@ def pay_plan(u, months, msg_id, qty=0):
             with lock:
                 db.execute("UPDATE pays SET ext=?, status='pending' WHERE id=?", (ext, pid))
                 db.commit()
-            return edit(u["id"], msg_id,
+            return reply(
                         f"💳 <b>{title}</b>\n\nК оплате: <b>{amount} ₽</b>\n\n"
                         "Нажмите кнопку — откроется ваш банк с уже готовой суммой. "
                         "После подтверждения оплаты заказ активируется автоматически.",
@@ -832,7 +843,7 @@ def pay_plan(u, months, msg_id, qty=0):
         if not manual_on():
             with lock,db:
                 db.execute("UPDATE pays SET status='cancel' WHERE id=? AND status='new'",(pid,))
-            return edit(u["id"], msg_id, "Не удалось создать платёж. Попробуйте через минуту или напишите в поддержку.",
+            return reply("Не удалось создать платёж. Попробуйте через минуту или напишите в поддержку.",
                         [[{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
     b = bank()
     sum_ = money(amount, pid)
@@ -858,7 +869,7 @@ def pay_plan(u, months, msg_id, qty=0):
         text += "\n" + w + "\n"
     text += "\nНажмите на строку, чтобы скопировать. После перевода нажмите «Я оплатил» — " \
             "заказ будет активирован после проверки платежа."
-    edit(u["id"], msg_id, text, [[{"text": "✅ Я оплатил", "callback_data": f"paid:{pid}"}],
+    reply(text, [[{"text": "✅ Я оплатил", "callback_data": f"paid:{pid}"}],
                                   [{"text": "Отмена", "callback_data": f"cancel:{pid}"}]])
 
 
@@ -887,7 +898,7 @@ def pay_decide(pid, ok, msg_id, who):
         if not u:
             return
         send(u["id"], device_receipt(pid,u),
-             main_kb(u))
+             main_kb(u,pid))
         set_menu(u)
         done = f"✅ EVM-{pid}: подтверждено"
         edit(o, msg_id, done) or send(o, done)
@@ -1058,6 +1069,12 @@ def on_message(m):
     if result is not None:
         send(chat, result)
         return welcome(u) if active(u) else ask_code(chat)
+    if cmd=="/start" and args and re.fullmatch(r"renew[13]_[0-9]{1,9}",args[0]):
+        months=int(args[0][5])
+        expected=int(args[0].split("_")[1])
+        if not PAYMENTS or prices()[0 if months==1 else 1]!=expected or expected<=0:
+            return pay_menu(chat)
+        return pay_plan(u,months,None)
     if cmd=="/devices" or (cmd=="/start" and args[:1]==["devices"]):
         return show_devices(u) if active(u) else ask_code(chat)
     if cmd=="/start" and args and re.fullmatch("slots[3-6]",args[0]):
