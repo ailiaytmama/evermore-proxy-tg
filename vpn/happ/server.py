@@ -59,7 +59,7 @@ def export(base=BASE, target=DATA, meter=None, fleet=FLEET):
     now=int(time.time())
     nodes = list(regions(fleet, now)) if protected else []
     def profile(client):
-        cfg = dict(v='2', ps='[Швеция • резерв]', add=ip, port='80', id=client, aid='0',
+        cfg = dict(v='2', ps='Швеция резерв', add=ip, port='80', id=client, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
         entries = [cfg]
         for site, name, address, ws, live, _ in nodes:
