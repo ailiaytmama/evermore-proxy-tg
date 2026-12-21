@@ -41,7 +41,7 @@ if cmp -s "$dispatcher" "$d/new"; then
 fi
 cmp -s "$dispatcher" "$d/old" || { echo 'STOP: existing dispatcher differs; no change made' >&2; exit 1; }
 /bin/sh -n "$d/new"
-result="$(/usr/sbin/runuser -u evermore-deploy -- /usr/bin/env SSH_ORIGINAL_COMMAND=evermore-service-health /bin/sh "$d/new")"
+result="$(/usr/sbin/runuser -u evermore-deploy -- /usr/bin/env SSH_ORIGINAL_COMMAND=evermore-service-health /bin/sh -c "$(cat "$d/new")")"
 [[ "$result" =~ ^EVERMORE_HEALTH\ bot:(up|down)\ happ:(up|down)$ ]]
 tmp="$(mktemp -- "${dispatcher}.XXXXXX")"
 if ! install -o root -g root -m 0755 "$d/new" "$tmp" || ! mv -fT -- "$tmp" "$dispatcher"; then
