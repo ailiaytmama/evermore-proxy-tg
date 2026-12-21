@@ -1,0 +1,46 @@
+name: Evermore bot release candidate
+on:
+  push:
+    branches:
+      - main
+      - kenn/evermore-bot-staging
+    paths:
+      - "vpn/bot/**"
+      - "vpn/happ/**"
+      - "docs/app/**"
+      - "scripts/check-evermore.sh"
+      - ".github/workflows/evermore-bot-candidate.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evermore-bot-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/kenn/evermore-bot-staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Run existing offline tests
+        run: bash scripts/check-evermore.sh
+      - name: Package the exact tested bot source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          install -d -m 0755 bot-candidate
+          install -m 0644 vpn/bot/bot.py bot-candidate/bot.py
+          git diff --exit-code HEAD -- vpn/bot/bot.py
+          (cd bot-candidate; sha256sum bot.py > SHA256SUMS)
+          printf '%s\n' "$GITHUB_SHA" > bot-candidate/SOURCE_COMMIT
+          printf '%s\n' 'Tested GitHub candidate only. Production baseline and approval are required before deployment.' > bot-candidate/README.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: evermore-bot-candidate-${{ github.sha }}
+          path: bot-candidate/
+          if-no-files-found: error
+          retention-days: 7
