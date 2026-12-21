@@ -176,7 +176,9 @@ def bot_username():
 
 
 # ───────────────────────── VPN ─────────────────────────
-def happ_subscription(u):
+def happ_subscription(u, tls=False):
+    """Ссылка подписки. HAPP получает HTTP :8880, если он включён (TLS к IP режут
+    некоторые сети). Evermore Android принимает только HTTPS :9443."""
     import hashlib, ipaddress, uuid
     if not active(u) or not u["uuid"] or not os.path.isfile(os.path.join(DIR, "happ.enabled")):
         return ""
@@ -187,6 +189,8 @@ def happ_subscription(u):
     except ValueError:
         return ""
     token = hashlib.sha256(("evermore-happ-v1:" + u["uuid"]).encode()).hexdigest()
+    if not tls and os.path.isfile(os.path.join(DIR, "plain-sub.enabled")):
+        return f"http://{ip}:8880/sub/{token}"
     return f"https://{ip}:9443/sub/{token}"
 
 
@@ -407,7 +411,7 @@ def native_key(u,confirm=False):
     uid=u['id']
     if not active(u):
         return ask_code(uid)
-    link=happ_subscription(u)
+    link=happ_subscription(u,tls=True)
     if not link:
         return send(uid,"Подписка недоступна. Обратитесь в поддержку.")
     send(uid,f"Обновите Evermore VPN для Android. Скопируйте ссылку и нажмите «Ссылка» в приложении. Каждая установка занимает место телефона. Управление — /devices. Не пересылайте ссылку.\n<code>{esc(link)}</code>")
@@ -1377,7 +1381,7 @@ def on_message(m):
             return
         send(chat, "🔐 <b>Подписка HAPP для телефона и ПК</b>\n\n"
              f"<code>{esc(link)}</code>\n\n"
-             "Скопируйте только адрес https:// и добавьте в HAPP через «+» → «Из буфера обмена». "
+             "Скопируйте ссылку целиком и добавьте в HAPP через «+» → «Из буфера обмена». "
              "Выберите Evermore VPN. Не передавайте ссылку другим людям." +
              ("\n\nПривязка автоматическая. Включите передачу HWID в HAPP. При первом подключении может понадобиться повторное обновление. Управление /devices." if DEVICE_MODE else ""))
         return

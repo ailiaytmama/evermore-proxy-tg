@@ -447,7 +447,9 @@ async function getSubscription(data) {
   const base = 'https://' + src.hostname + ':9443/sub/';
   if (typeof data.sub === 'string') {
     // An explicit empty field means the bot has disabled this subscription.
-    return data.sub.startsWith(base) && /^[a-f0-9]{64}$/.test(data.sub.slice(base.length)) ? data.sub : '';
+    const plain = 'http://' + src.hostname + ':8880/sub/';
+    const b = data.sub.startsWith(plain) ? plain : base;
+    return data.sub.startsWith(b) && /^[a-f0-9]{64}$/.test(data.sub.slice(b.length)) ? data.sub : '';
   }
   // Old Telegram menu buttons carry only the VMess UUID. Match bot.happ_subscription.
   const bytes = new TextEncoder().encode('evermore-happ-v1:' + src.username);
