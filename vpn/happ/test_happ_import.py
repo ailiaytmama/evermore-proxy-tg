@@ -116,3 +116,16 @@ with tempfile.TemporaryDirectory() as tmp:
             assert marker in logs.getvalue(),marker
         assert all(secret not in logs.getvalue() for secret in ('android-test-',paths[0][0][5:],paths[1][0][5:],'?client=happ'))
     print('PASS two accounts, Telegram and mini app, device binding, renewals, variants, HWID checks')
+
+# Simulate the negative acknowledgement even on runners without AF_UNIX.
+from unittest.mock import patch
+fake=Mock()
+fake.__enter__=lambda self:self
+fake.__exit__=lambda *a:None
+fake.recvfrom.return_value=(b'N',server.DEVICE_SOCKET)
+with patch.object(server,'socket',Mock(socket=lambda *a:fake,timeout=TimeoutError)):
+    with patch.object(server,'trace',Mock()) as trace:
+        assert server.authorize({'X-HWID':'test-android'},'f'*64,{}) is None
+        trace.assert_called_with('device=denied')
+        fake.recvfrom.assert_called_once()
+print('PASS immediate local denial')
