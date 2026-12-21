@@ -17,7 +17,7 @@ SITES=('de','nl')
 NAME='evermore-region'
 REPO='https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/'
 OLD='fc058aa67c9212c22b41ba5d832009f42c5972315090c847ef86102bccf38a44'
-NEW='f0a62021e701cd32cbe864050d3816136ad0cb2be84c9edb5360c6ade19c8f86'
+NEW='83f68a914eb5d6aa309aeb6c870dd841da938753463d8a4f6a321bf0e8b94316'
 METER='487b3eaa1dedc03537e52ead4b86be139a0c227f1de0d2e992f566b54b254641'
 IMAGE='ghcr.io/xtls/xray-core'
 def require(ok,reason):
