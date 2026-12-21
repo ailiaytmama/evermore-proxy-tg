@@ -86,7 +86,7 @@ with TemporaryDirectory() as td:
         row=f.read(f.DATA)[token]
         assert row[2:]==[16,30] and row[0]==expiry
         links=decode(row[1][fp][1])
-        assert links[:1]==original and [c['ps'] for c in links]==['[Швеция • резерв]','🇩🇪 Германия','🇳🇱 Нидерланды']
+        assert links[:1]==original and [c['ps'] for c in links]==['Швеция резерв','🇩🇪 Германия','🇳🇱 Нидерланды']
         for c,site in zip(links[1:],f.SITES):
             assert c['id']==server.satellite_id(client,site) and c['path']==f.read(root/(site+'.peer'))['path']
         print('PASS isolated keys, per-device limits, traffic, enrollment rollback')
