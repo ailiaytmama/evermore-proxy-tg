@@ -1,0 +1,63 @@
+name: Evermore service diagnostics
+on:
+  push:
+    branches: [kenn/evermore-service-diagnostics]
+  pull_request:
+    paths:
+      - "vpn/happ/install-service-diagnostics.sh"
+      - ".github/workflows/evermore-service-diagnostics.yml"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: happ-production
+  cancel-in-progress: false
+jobs:
+  syntax:
+    if: github.event_name != 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n vpn/happ/install-service-diagnostics.sh
+          sha256sum vpn/happ/install-service-diagnostics.sh
+  sweden:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    environment: happ-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      HAPP_SSH_HOST: ${{ vars.HAPP_SSH_HOST }}
+      HAPP_SSH_KEY: ${{ secrets.HAPP_SSH_KEY }}
+      HAPP_SSH_KNOWN_HOSTS: ${{ secrets.HAPP_SSH_KNOWN_HOSTS }}
+    steps:
+      - name: Read allowed service status
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${HAPP_SSH_HOST:?Missing HAPP_SSH_HOST variable}"
+          : "${HAPP_SSH_KEY:?Missing HAPP_SSH_KEY secret}"
+          : "${HAPP_SSH_KNOWN_HOSTS:?Missing HAPP_SSH_KNOWN_HOSTS secret}"
+          [[ "$HAPP_SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -f -- "$dir/key" "$dir/known_hosts"; rmdir -- "$dir"' EXIT
+          printf '%s\n' "$HAPP_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$HAPP_SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+          unset HAPP_SSH_KEY HAPP_SSH_KNOWN_HOSTS
+          remote=evermore-service-health
+          result="$(ssh -F /dev/null -p 22 -o BatchMode=yes -o ConnectTimeout=10 \
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$dir/known_hosts" -o HostKeyAlgorithms=ssh-ed25519 \
+            -o IdentitiesOnly=yes -i "$dir/key" "evermore-deploy@$HAPP_SSH_HOST" "$remote")"
+          status="${result##*$'\n'}"
+          if [[ "$status" =~ ^EVERMORE_HEALTH\ bot:(up|down)\ happ:(up|down)$ ]]; then
+            printf '%s\n' "$status"
+          else
+            printf '%s\n' 'Unexpected response; is the read-only diagnostics handler installed?' >&2
+            exit 1
+          fi
