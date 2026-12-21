@@ -1,6 +1,7 @@
 """Private HAPP feed. Only the local exporter can read the bot DB."""
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -19,7 +20,30 @@ BASE = Path('/etc/evermore')
 DATA = Path('/run/evermore-happ/profiles.json')
 
 
-def export(base=BASE, target=DATA, meter=None):
+FLEET = Path('/var/lib/evermore-fleet')
+LABELS = {'de':'🇩🇪 Германия', 'nl':'🇳🇱 Нидерланды'}
+
+
+def satellite_id(client, site):
+    # A regional server never receives the original VMess ID.
+    raw = hmac.digest(uuid.UUID(client).bytes, ('evermore-v1/'+site).encode(), 'sha256')
+    return str(uuid.UUID(bytes=raw[:16], version=4))
+
+
+def regions(directory, now):
+    for site, name in LABELS.items():
+        try:
+            state = json.loads((directory/(site+'.json')).read_text())
+            ip = str(ipaddress.IPv4Address(state['ip']))
+            if not re.fullmatch('/[a-f0-9]{32}',state['path']):
+                continue
+            live = 0 <= now-state['seen'] < 90
+            yield site, name, ip, state['path'], live, state['usage']
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+
+
+def export(base=BASE, target=DATA, meter=None, fleet=FLEET):
     totals = {}
     if meter:
         try:
@@ -33,11 +57,16 @@ def export(base=BASE, target=DATA, meter=None):
     protected = (base/'devices.enabled').exists()
     profiles = {}
     now=int(time.time())
+    nodes = list(regions(fleet, now)) if protected else []
     def profile(client):
         cfg = dict(v='2', ps='🇸🇪 Швеция', add=ip, port='80', id=client, aid='0',
                    scy='auto', net='ws', type='none', host='', path=path, tls='')
-        line = b'vmess://' + base64.b64encode(json.dumps(cfg).encode())
-        return base64.b64encode(line).decode()
+        entries = [cfg]
+        for site, name, address, ws, live, _ in nodes:
+            if live:
+                entries.append(dict(cfg, ps=name, add=address, path=ws, id=satellite_id(client,site)))
+        lines = [b'vmess://' + base64.b64encode(json.dumps(c).encode()) for c in entries]
+        return base64.b64encode(b'\n'.join(lines)).decode()
     with sqlite3.connect((base/'bot.db').as_uri()+'?mode=ro', uri=True) as db:
         db.execute('BEGIN')
         records=db.execute("SELECT id,uuid,expires FROM users WHERE uuid IS NOT NULL AND expires>?",(now,)).fetchall()
@@ -56,6 +85,10 @@ def export(base=BASE, target=DATA, meter=None):
             for hw,client,retired,platform in db.execute('SELECT fingerprint,key,retired,platform FROM bindings WHERE uid=? ORDER BY id',(uid,)):
                 counters=totals.get(hashlib.sha256(client.encode()).hexdigest(),[0,0])
                 usage=[a+b for a,b in zip(usage,counters)]
+                for site, _, _, _, _, counters_by_id in nodes:
+                    label = hashlib.sha256(satellite_id(client,site).encode()).hexdigest()
+                    counts = counters_by_id.get(label,[0,0])
+                    usage = [a+b for a,b in zip(usage,counts)]
                 if not retired and hw!='native':
                     kind='PC' if platform in ('Windows','macOS','Linux','PC') else ('TV' if platform=='TV' else 'phone')
                     if kind in kinds:
@@ -120,6 +153,9 @@ class Handler(BaseHTTPRequestHandler):
                     if isinstance(feed,dict):
                         feed=authorize(self.headers,self.path[5:],feed)
                     if feed:
+                        # The original Android client decodes a single URI.
+                        if self.headers.get('User-Agent','').startswith('Evermore-Android'):
+                            feed = base64.b64encode(base64.b64decode(feed).splitlines()[0]).decode()
                         status, body = 200, feed.encode()
                     else:
                         status,expires=403,0
