@@ -37,3 +37,6 @@ Thumbs.db
 vpn-app/core/target/
 vpn-app/app/build/
 vpn-app/.gradle/
+
+__pycache__/
+*.pyc

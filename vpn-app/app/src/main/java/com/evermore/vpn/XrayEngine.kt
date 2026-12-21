@@ -116,7 +116,7 @@ object XrayEngine {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         if (!bin.exists()) return "В приложении нет движка Xray"
         val cfg = File(ctx.filesDir, "xray.json").apply { writeText(config(ss, mux, frag)) }
-        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + (if (ss.vless) " · mux" else "") + (if (ss.ws) " · WebSocket" else "") + (if (mux) " · mux" else "") + (if (frag) " · дробление" else ""))
+        Core.log("Запускаю Xray → ${ss.host}:${ss.port} · ${ss.method}" + (if (ss.ws) " · WebSocket" else "") + (if (ss.vless || mux) " · mux" else "") + (if (frag) " · дробление" else ""))
         val p = try {
             ProcessBuilder(bin.absolutePath, "run", "-c", cfg.absolutePath)
                 .directory(ctx.filesDir)

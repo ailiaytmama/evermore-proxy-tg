@@ -533,6 +533,9 @@ $('order-terms').onclick=()=>{checkout.close();go('help');$('terms').open=true;$
 function showReceipt(){
   const receipt=D.receipt;
   if(!Array.isArray(receipt)||!Number.isSafeInteger(receipt[0])||![0,1,3].includes(receipt[1])||!checkout.showModal)return;
+  // Окно об оплате показываем один раз: кнопка в сообщении бота открывает приложение снова и снова.
+  const seen='evermore-receipt-'+receipt[0];
+  try{if(localStorage.getItem(seen))return;localStorage.setItem(seen,'1')}catch(e){}
   $('order').hidden=true;
   $('paid').hidden=false;
   $('checkout-title').textContent='Оплата подтверждена';

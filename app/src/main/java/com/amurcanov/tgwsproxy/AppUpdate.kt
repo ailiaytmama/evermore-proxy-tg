@@ -12,7 +12,7 @@ import java.net.URL
 const val UPDATE_CHECK_NEVER = -1
 const val DEFAULT_UPDATE_CHECK_INTERVAL_HOURS = 12
 private const val UPDATE_LOG_TAG = "TgWsProxy"
-private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/ailiaytmama/evermore-proxy-tg/releases?per_page=30"
+private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/ailiaytmama/evermore-proxy-tg/releases?per_page=100"
 private const val GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/ailiaytmama/evermore-proxy-tg/releases/latest"
 private const val GITHUB_LATEST_RELEASE_WEB_URL = "https://github.com/ailiaytmama/evermore-proxy-tg/releases/latest"
 private const val GITHUB_RELEASE_TAG_URL_PREFIX = "https://github.com/ailiaytmama/evermore-proxy-tg/releases/tag/"

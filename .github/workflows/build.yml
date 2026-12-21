@@ -3,11 +3,18 @@ name: Build Evermore Proxy TG
 on:
   push:
     branches: [ main ]
-    paths-ignore:
-      - 'vpn-app/**'
-      - 'vpn/**'
-      - 'server/**'
-      - '.github/workflows/vpn-app.yml'
+    # Собираем прокси только когда меняется он сам: иначе каждая правка бота,
+    # сайта или Windows-клиента выпускала пустое «обновление» v1.0.N.
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 
 permissions:

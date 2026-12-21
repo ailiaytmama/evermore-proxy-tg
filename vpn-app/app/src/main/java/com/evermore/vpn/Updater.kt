@@ -18,7 +18,7 @@ import java.net.URL
  * скачивает APK и открывает установщик Android.
  */
 object Updater {
-    private const val API = "https://api.github.com/repos/ailiaytmama/evermore-proxy-tg/releases?per_page=30"
+    private const val API = "https://api.github.com/repos/ailiaytmama/evermore-proxy-tg/releases?per_page=100"
 
     data class Release(val version: String, val number: Int, val apkUrl: String, val notes: String)
 

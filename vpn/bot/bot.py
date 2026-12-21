@@ -274,9 +274,9 @@ def show_devices(u):
         trim_devices(uid)
         rows=bound(uid)
         periods=terms(uid)
-    text=f"📱 <b>Устройства · {len(rows)} из {limit(uid)}</b>\\n\\nВключены один телефон (Android или iOS), один телевизор и один ПК. Повтор категории — 90 ₽ за 30 дней. До 6 устройств. Привязка автоматическая."
+    text=f"📱 <b>Устройства · {len(rows)} из {limit(uid)}</b>\n\nВключены один телефон (Android или iOS), один телевизор и один ПК. Повтор категории — 90 ₽ за 30 дней. До 6 устройств. Привязка автоматическая."
     if periods:
-        text+="\\nДополнительные места до "+", ".join(fmt_date(t) for t in periods)
+        text+="\nДополнительные места до "+", ".join(fmt_date(t) for t in periods)
     kb=[]
     for row in rows:
         kb.append([dict(text=f"Отключить · {row['platform']} №{row['id']}",callback_data=f"devdel:{row['id']}")])
@@ -433,7 +433,7 @@ def apk_url():
     if time.time() - APK["t"] < 3600:
         return APK["url"]
     try:
-        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases?per_page=40",
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases?per_page=100",
                                      headers={"User-Agent": "evermore-bot"})
         rels = json.load(urllib.request.urlopen(req, timeout=15))
         best = None
@@ -556,9 +556,19 @@ def eligible(u):
             and not db.execute("SELECT 1 FROM pays WHERE uid=?", (uid,)).fetchone())
 
 
+def lapsed(u):
+    """Подписка была, но закончилась (не отозвана администратором) — можно продлить оплатой."""
+    return bool(u and not active(u) and (u["expires"] or 0) > 0 and u["uuid"])
+
+
 def ask_code(chat):
     with lock:
-        available = eligible(user(chat))
+        u = user(chat)
+        available = eligible(u)
+    if PAYMENTS and lapsed(u):
+        return send(chat, "⌛️ Подписка закончилась. Продлите её, и VPN снова заработает.",
+                    [[{"text": "💳 Продлить подписку", "callback_data": "pay"}],
+                     [{"text": "💬 Связаться с поддержкой", "url": support_url()}]])
     if available:
         return send(chat, "Запустите пробный период или пришлите код приглашения.",
                     [[{"text":"Бесплатно на 72 часа","callback_data":"trial"}]])
@@ -846,7 +856,7 @@ def kassa_poll():
     """Проверяем незавершённые платежи: оплачено → продлеваем без участия владельца."""
     with lock:
         rows = db.execute("SELECT * FROM pays WHERE status IN ('new','pending') AND ext IS NOT NULL "
-                          "AND (ext LIKE 'yk:%' OR created>?)", (int(time.time()) - 2 * 86400,)).fetchall()
+                          "AND created>?", (int(time.time()) - 7 * 86400,)).fetchall()
     for p in rows:
         try:
             if str(p['ext']).startswith('yk:'):
@@ -1142,7 +1152,7 @@ def admin(chat, cmd, args, raw_text=""):
             st = ("🟢 " + ("∞" if r["expires"] >= FOREVER else f"{days_left(r['expires'])} дн.")) if active(r) else "⚪️ нет"
             lines.append(f"{st} · {esc(r['name'])}{' @' + r['username'] if r['username'] else ''} · <code>{r['id']}</code>")
         send(chat, "👥 <b>Пользователи</b>\n\n" + ("\n".join(lines) or "пока никого"))
-    elif cmd == "/extend" and len(args) >= 2 and args[0].isdigit():
+    elif cmd == "/extend" and len(args) >= 2 and args[0].isdigit() and args[1].isdigit():
         if not user(int(args[0])):
             return send(chat, "Нет такого пользователя")
         u = extend(int(args[0]), int(args[1]))
@@ -1158,6 +1168,8 @@ def admin(chat, cmd, args, raw_text=""):
             db.execute("DELETE FROM pending_devices WHERE uid=?",(uid,))
             finish_wait(uid)
             db.execute("UPDATE users SET expires=0, uuid=NULL WHERE id=?", (uid,))
+            # Отключённый вручную не должен получить пробные 72 часа заново.
+            db.execute("INSERT OR IGNORE INTO kv VALUES (?,?)", (f"trial:{uid}", "revoked"))
             db.commit()
         sync_xray()
         u = user(uid)
@@ -1225,11 +1237,13 @@ def admin(chat, cmd, args, raw_text=""):
         text = " ".join(args)
         with lock:
             rows = db.execute("SELECT id FROM users WHERE expires>?", (int(time.time()),)).fetchall()
+        sent = 0
         for r in rows:
             if r["id"] != chat:
                 send(r["id"], "📣 " + esc(text))
+                sent += 1
                 time.sleep(0.05)
-        send(chat, f"Отправлено: {len(rows) - 1}")
+        send(chat, f"Отправлено: {sent}")
     else:
         send(chat, ADMIN_HELP)
     return None
@@ -1276,6 +1290,8 @@ def on_message(m):
             set_kv("public_trial",int(args==["on"]))
         return send(chat,"72 ч включены" if kv("public_trial","1")=="1" else "72 ч выключены")
     if cmd == "/pay" and not PAYMENTS:
+        return pay_menu(chat)
+    if (cmd == "/pay" or (cmd == "/start" and args[:1] == ["pay"])) and lapsed(u):
         return pay_menu(chat)
 
     if not text and (m.get("photo") or m.get("document")):

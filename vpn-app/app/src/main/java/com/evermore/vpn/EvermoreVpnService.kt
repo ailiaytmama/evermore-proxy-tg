@@ -56,7 +56,7 @@ class EvermoreVpnService : VpnService() {
 
     private fun startVpn() {
         startForegroundCompat(buildNotification("Подключение…"))
-        if (VpnState.phase.value == VpnPhase.On) return
+        if (VpnState.phase.value == VpnPhase.On || VpnState.phase.value == VpnPhase.Connecting) return
         VpnState.phase.value = VpnPhase.Connecting
         VpnState.error.value = ""
         VpnState.selftest.value = -1
