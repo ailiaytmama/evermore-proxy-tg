@@ -26,7 +26,8 @@ jobs:
           bash -n vpn/happ/install-service-diagnostics.sh
           sha256sum vpn/happ/install-service-diagnostics.sh
   sweden:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'ops: check Evermore services'))
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.event.head_commit.message == 'ops: check Evermore services'))
     environment: happ-production
     runs-on: ubuntu-24.04
     timeout-minutes: 3
