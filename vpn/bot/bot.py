@@ -465,7 +465,7 @@ def support_url():
 
 
 def prices():
-    return int(kv("price1", 100)), int(kv("price3", 270))
+    return int(kv("price1", 179)), int(kv("price3", 449))
 
 
 def referral_info(uid):
