@@ -1019,7 +1019,7 @@ def admin(chat, cmd, args, raw_text=""):
             send(chat, f"Заказ EVM-{pid} · {when} МСК · ID {row['uid']} · {money(row['amount'], pid)}. Сверьте зачисление в банке.",
                  [[{"text":"✅ Подтвердить","callback_data":f"ok:{pid}"},{"text":"❌ Отклонить","callback_data":f"no:{pid}"}]])
         return
-    if not PAYMENTS and cmd.startswith(("/set","/del")) and cmd not in ("/deladmin","/delkassa"):
+    if not PAYMENTS and cmd.startswith(("/set","/del")) and cmd not in ("/deladmin","/delkassa","/setprice"):
         return send(chat,"Настройки оплаты отключены.")
     if cmd == "/admin" and not PAYMENTS and chat != owner_id():
         return send(chat,"/trial · /refs · /invite · /users · /extend · /revoke · /say · /addadmin · /deladmin")
