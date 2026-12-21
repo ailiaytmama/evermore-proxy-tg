@@ -303,8 +303,26 @@ def incoming(token, fingerprint, platform):
             return
         if not any(r['fingerprint']==fingerprint for r in bound(uid)):
             if not can_add(uid,platform):
+                full=True
+            else:
+                full=False
+                db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(?,?,?,?)",(uid,fingerprint,platform,str(uuidlib.uuid4())))
+        else:
+            full=False
+        if full:
+            # Не чаще раза в час: HAPP повторяет запрос при каждом обновлении.
+            seen=db.execute("SELECT v FROM kv WHERE k=?",(f"devfull:{uid}",)).fetchone()
+            if seen and time.time()-int(seen[0])<3600:
                 return
-            db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(?,?,?,?)",(uid,fingerprint,platform,str(uuidlib.uuid4())))
+            db.execute("INSERT OR REPLACE INTO kv VALUES (?,?)",(f"devfull:{uid}",str(int(time.time()))))
+    if full:
+        kind={'PC':'компьютера','TV':'телевизора'}.get(category(platform),'телефона')
+        send(uid,f"📵 Новое устройство ({platform}) не подключено: место {kind} уже занято.\n\n"
+                 "Отключите старое устройство в /devices"+(" или докупите место" if PAYMENTS else "")+
+                 ", затем обновите подписку в HAPP.",[[dict(text="📱 Устройства",callback_data="devices")]])
+        return
+    # Сначала публикуем профиль, чтобы HAPP получил его без ожидания перезапуска Xray.
+    subprocess.run(['systemctl','start','evermore-happ-export.service'],timeout=20,check=True)
     sync_xray()
     subprocess.run(['systemctl','start','evermore-happ-export.service'],timeout=20,check=True)
 

@@ -75,6 +75,17 @@ def export(base=BASE, target=DATA, meter=None):
 DEVICE_SOCKET='/run/evermore-devices.sock'
 
 
+def notice(text):
+    # Placeholder entry: HAPP adds the subscription and shows why access is missing.
+    cfg=dict(v='2',ps=text,add='127.0.0.1',port='1',id='00000000-0000-4000-8000-000000000000',aid='0',
+             scy='auto',net='tcp',type='none',host='',path='',tls='')
+    return base64.b64encode(b'vmess://'+base64.b64encode(json.dumps(cfg,ensure_ascii=False).encode())).decode()
+
+
+NO_HWID='⚠️ Включите передачу HWID в настройках HAPP и обновите подписку'
+NO_SLOT='⚠️ Устройство не подключено: откройте /devices в боте и обновите подписку'
+
+
 def authorize(headers,token,access):
     hw=headers.get('X-HWID','').strip()
     if not re.fullmatch(r'[a-zA-Z0-9_=:.-]{8,160}',hw):
@@ -118,7 +129,11 @@ class Handler(BaseHTTPRequestHandler):
                     expires, feed = record[:2]
                     upload, download = record[2:4] if len(record)>=4 else (0,0)
                     if isinstance(feed,dict):
+                        hw=self.headers.get('X-HWID')
                         feed=authorize(self.headers,self.path[5:],feed)
+                        if not feed:
+                            print('HAPP: limit or activation delay' if hw else 'HAPP: missing HWID',flush=True)
+                            feed=notice(NO_SLOT if hw else NO_HWID)
                     if feed:
                         status, body = 200, feed.encode()
                     else:
@@ -126,8 +141,6 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, OSError):
             status = 503
         self.send_response(status)
-        if status==403:
-            print('HAPP: limit or activation delay' if self.headers.get('X-HWID') else 'HAPP: missing HWID',flush=True)
         self.send_header('Cache-Control', 'private, no-store')
         self.send_header('Content-Type', 'text/plain; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
