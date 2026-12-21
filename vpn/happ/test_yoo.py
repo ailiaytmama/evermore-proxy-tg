@@ -37,6 +37,23 @@ with tempfile.TemporaryDirectory() as tmp:
                 confirmation=dict(confirmation_url='https://example.org'),status='pending',paid=False)
         return charge
     b.update(YKEY='mock',yoo_api=api)
+    b['set_kv']('admins','10')
+    def probe(uid):
+        b['on_message']({'chat':{'type':'private','id':uid},'from':{'id':uid,'first_name':'Test'},'text':'/testpay'})
+    probe(20)
+    assert not charge
+    probe(10)
+    assert charge['amount']==dict(value='1.00',currency='RUB')
+    original=charge['id']
+    probe(10)
+    assert charge['id']==original
+    charge.update(status='succeeded',paid=True)
+    b['kassa_poll']()
+    b['kassa_poll']()
+    probe(10)
+    assert charge['id']==original and b['user'](10)['expires']==expiry+86400
+    assert b['user'](20)['expires']==expiry
+    print('PASS admin 1 RUB, one day, duplicate blocked, no referral')
     for months,qty,price in [(1,0,179),(3,0,449),(0,1,90)]:
         before=b['user'](10)['expires']
         b['pay_plan'](b['user'](10),months,None,qty)
