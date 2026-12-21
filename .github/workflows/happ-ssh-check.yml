@@ -1,0 +1,39 @@
+name: Happ SSH check
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: happ-production
+  cancel-in-progress: false
+
+jobs:
+  ssh-check:
+    if: github.ref == 'refs/heads/main'
+    environment: happ-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      HAPP_SSH_HOST: ${{ vars.HAPP_SSH_HOST }}
+      HAPP_SSH_KEY: ${{ secrets.HAPP_SSH_KEY }}
+      HAPP_SSH_KNOWN_HOSTS: ${{ secrets.HAPP_SSH_KNOWN_HOSTS }}
+    steps:
+      - name: Check restricted SSH access
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${HAPP_SSH_HOST:?Missing HAPP_SSH_HOST variable}"
+          : "${HAPP_SSH_KEY:?Missing HAPP_SSH_KEY secret}"
+          : "${HAPP_SSH_KNOWN_HOSTS:?Missing HAPP_SSH_KNOWN_HOSTS secret}"
+          [[ "$HAPP_SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -f -- "$dir/key" "$dir/known_hosts"; rmdir -- "$dir"' EXIT
+          printf '%s\n' "$HAPP_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$HAPP_SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+          unset HAPP_SSH_KEY HAPP_SSH_KNOWN_HOSTS
+          result="$(ssh -F /dev/null -p 22 -o BatchMode=yes -o ConnectTimeout=10 \
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$dir/known_hosts" -o HostKeyAlgorithms=ssh-ed25519 \
+            -o IdentitiesOnly=yes -i "$dir/key" "evermore-deploy@$HAPP_SSH_HOST" check)"
+          [[ "$result" == HAPP_SSH_OK ]]
+          printf '%s\n' HAPP_SSH_OK
