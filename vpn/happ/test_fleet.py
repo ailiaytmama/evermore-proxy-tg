@@ -96,16 +96,35 @@ with TemporaryDirectory() as td:
             '-out',cert,'-keyout',key],check=True,stderr=subprocess.DEVNULL)
         srv=server.serve(cert,key,('127.0.0.1',0))
         threading.Thread(target=srv.serve_forever,daemon=True).start()
-        for agent,expected in [('Happ',links),('Evermore-Android',original)]:
+        import io, contextlib
+        server.CHECK=root/'check'
+        server.CHECK.touch()
+        log=io.StringIO()
+        with contextlib.redirect_stdout(log):
+            for agent,expected in [('Happ',links),('Evermore-Android',original)]:
+                conn=http.client.HTTPSConnection(*srv.server_address,context=ssl.create_default_context(cafile=str(cert)))
+                conn.request('GET','/sub/'+token,headers={'User-Agent':agent,'X-HWID':hwid})
+                resp=conn.getresponse()
+                data=resp.read()
+                assert resp.status==200 and decode(data)==expected
+                assert len(data)==int(resp.getheader('Content-Length'))
+                if agent=='Happ': assert 1024<len(data)<1350
+                assert 'upload=16; download=30' in resp.getheader('Subscription-Userinfo')
+                conn.close()
             conn=http.client.HTTPSConnection(*srv.server_address,context=ssl.create_default_context(cafile=str(cert)))
-            conn.request('GET','/sub/'+token,headers={'User-Agent':agent,'X-HWID':hwid})
+            conn.request('GET','/sub/'+token)
             resp=conn.getresponse()
-            assert resp.status==200 and decode(resp.read())==expected
-            assert 'upload=16; download=30' in resp.getheader('Subscription-Userinfo')
+            assert resp.status==403 and not resp.read()
             conn.close()
-        srv.shutdown()
-        srv.server_close()
-        print('PASS TLS: three HAPP entries, original Android profile')
+            srv.shutdown()
+            srv.server_close()
+            os.utime(server.CHECK,(0,0))
+            server.trace('EXPIRED')
+        output=log.getvalue()
+        assert 'GET subscription HTTP=200 ms=' in output and 'device=missing' in output
+        assert 'GET subscription HTTP=403' in output and 'TLS=ok' in output
+        assert all(x not in output for x in (hwid,token,fp,client,master,'/sub/','127.0.0.1','EXPIRED'))
+        print('PASS HTTPS: compact HAPP, original Android, 403, bounded anonymous diagnostics')
         state=root/'de.json'
         f.atomic(state,json.dumps(dict(f.read(state),seen=0)))
         def down(ip,path):
