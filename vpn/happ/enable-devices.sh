@@ -44,9 +44,11 @@ fi
 python3 - "$app" <<'PY'
 from pathlib import Path
 import sys,hashlib
-old=Path(sys.argv[1]).read_text().replace("ps='Evermore VPN'","ps='🇸🇪 Швеция'").rstrip()+'\n'
+old=Path(sys.argv[1]).read_text().rstrip()+'\n'
 old=old.replace("if not retired:", "if not retired and hw!='native':").replace("                    if hw!='native':\n                        access[hw]", "                    access[hw]")
-if old.replace("'Profile-Update-Interval', '6'","'Profile-Update-Interval', '1'").replace("ps='🇱🇹 Литва'","ps='🇸🇪 Швеция'").replace("ps='🇫🇮 Финляндия'","ps='🇸🇪 Швеция'").strip()!=Path('server.py').read_text().strip() and hashlib.sha256(old.encode()).hexdigest() not in ('338f643c5b82274d49122ef570dca64a411e5235bd0462e5c4c659f486a0d263','9f20972dbed1b55522be5ad02fbd489346ebd4ead141a11bd6f5d89a6603ac5e'):
+for label in ('Evermore VPN','🇱🇹 Литва','🇫🇮 Финляндия','🇸🇪 Швеция'):
+    old=old.replace(f"ps='{label}'","ps='[Швеция • резерв]'")
+if old.replace("'Profile-Update-Interval', '6'","'Profile-Update-Interval', '1'").strip()!=Path('server.py').read_text().strip() and hashlib.sha256(old.encode()).hexdigest() not in ('338f643c5b82274d49122ef570dca64a411e5235bd0462e5c4c659f486a0d263','9f20972dbed1b55522be5ad02fbd489346ebd4ead141a11bd6f5d89a6603ac5e'):
     raise SystemExit('Изменённый сервер HAPP. Сервисы не изменены.')
 PY
 python3 -m py_compile "$backup/next.py" server.py
