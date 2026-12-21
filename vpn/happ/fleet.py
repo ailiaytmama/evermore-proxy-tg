@@ -17,7 +17,13 @@ SITES=('de','nl')
 NAME='evermore-region'
 REPO='https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/'
 OLD='fc058aa67c9212c22b41ba5d832009f42c5972315090c847ef86102bccf38a44'
-NEW='83f68a914eb5d6aa309aeb6c870dd841da938753463d8a4f6a321bf0e8b94316'
+NEW='57e2205c47820f6fca6b6a7a391e93c1d5aa11dee90bacb3ddf18820108382fb'
+CHECK=Path('/run/evermore-happ-check')
+PREVIOUS={
+    '8180fdd84dfc6150942a881540bd1bf58e96f0955f8f628bcb237698fdc044bf':'751d94177b6b70034d33bd08de54b3607c40d56d0f25321b9ae7e2d8b056448b',
+    'f0a62021e701cd32cbe864050d3816136ad0cb2be84c9edb5360c6ade19c8f86':'c6ed84c3702782bc5315a8995f22dfa248f64c33880942a591f942fd83a6aa44',
+    '83f68a914eb5d6aa309aeb6c870dd841da938753463d8a4f6a321bf0e8b94316':'f833f989b09c80616bf4e3fbccc62c045ac53837778af9901233963f2daf47ec',
+}
 METER='487b3eaa1dedc03537e52ead4b86be139a0c227f1de0d2e992f566b54b254641'
 IMAGE='ghcr.io/xtls/xray-core'
 def require(ok,reason):
@@ -321,13 +327,56 @@ def status():
             age=int(time.time()-state['seen'])
             print(site.upper(),'OK' if 0<=age<90 else 'STALE', '·',age,'сек. · ключей',state['keys'])
 
+def check_feed():
+    atomic(CHECK,'1')
+    print('HAPP CHECK OK — обновите подписку в течение 3 минут')
+
+def install_feed(content,cli):
+    compile(content,'server.py','exec')
+    compile(cli,'evermore-nodes','exec')
+    files=[(HOME/'server.py',content,0o600),(APP,content,0o644),(CLI,cli,0o700)]
+    previous=[(p,p.read_bytes(),mode) for p,_,mode in files]
+    try:
+        for p,data,mode in files: atomic(p,data,mode)
+        refresh(True)
+    except BaseException:
+        for p,data,mode in previous: atomic(p,data,mode)
+        refresh(True)
+        raise
+
+def upgrade_feed(content):
+    require(sha(content)==NEW and not (HOME/'disabled').exists(),'Проверьте версию и состояние узлов')
+    old=APP.read_bytes()
+    cli=CLI.read_bytes()
+    require((HOME/'server.py').read_bytes()==old,'Версии HAPP расходятся')
+    if old!=content or cli!=HERE.read_bytes():
+        require(PREVIOUS.get(sha(old))==sha(cli),'Версия отличается, изменений нет')
+        atomic(HOME/'before-feed.py',old)
+        atomic(HOME/'before-feed-cli',cli)
+        install_feed(content,HERE.read_bytes())
+    else:
+        refresh(False)
+    check_feed()
+
+def undo_feed():
+    old=(HOME/'before-feed.py').read_bytes()
+    cli=(HOME/'before-feed-cli').read_bytes()
+    require(PREVIOUS.get(sha(old))==sha(cli) and sha(APP.read_bytes())==NEW
+            and sha((HOME/'server.py').read_bytes())==NEW,'Проверьте версию HAPP')
+    CHECK.unlink(missing_ok=True)
+    install_feed(old,cli)
+    print('HAPP ROLLBACK OK')
+
 def main(action,*args):
     require(os.getuid()==0,'Войдите как root')
     os.umask(0o077)
     if action=='init': return init(*args)
     if action=='node': return node(*args)
-    actions={'add':add,'off':off,'sync':sync,'status':status} if (HOME/'role').read_text()=='main' else {'receive':receive,'expire':expire}
+    actions={'add':add,'off':off,'sync':sync,'status':status,
+             'upgrade-feed':upgrade_feed,'undo-feed':undo_feed,'check-feed':check_feed} if (HOME/'role').read_text()=='main' else {'receive':receive,'expire':expire}
     require(action in actions,'Неверная команда для этого сервера')
+    if action=='upgrade-feed':
+        args=(fetch(args[0],'server.py',NEW),)
     with (HOME/'lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         return actions[action](*args)
