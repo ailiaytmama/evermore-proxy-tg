@@ -1,1 +1,1 @@
-Read-only diagnostic request after the Sweden dispatcher setup.
+Read-only Sweden service status requested during rollout review, 2026-12-22 01:22 MSK. No restart requested.
