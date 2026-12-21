@@ -156,8 +156,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         started = time.monotonic()
-        route = 'health' if self.path == '/health' else (
-            'subscription' if re.fullmatch('/sub/[0-9a-f]{64}', self.path) else 'other')
+        # Match only the path. Query data is never a token or a device credential.
+        path, query, _ = self.path.partition('?')
+        match = re.fullmatch(r'/sub/([0-9a-f]{64})/?', path)
+        if match:
+            route = 'subscription'
+            token = match.group(1)
+            if query or path.endswith('/'):
+                trace('subscription variant=extra' if query else 'subscription variant=slash')
+        elif path == '/health':
+            route = 'health'
+        elif path.startswith('/sub/') or path == '/sub':
+            route = 'subscription-invalid'
+        elif self.headers.get('X-HWID') or 'happ' in self.headers.get('User-Agent','').lower():
+            route = 'client-other'
+        else:
+            route = 'other'
         trace(f'{self.command} {route}')
         status, body, expires = 404, b'', 0
         try:
@@ -165,13 +179,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('expired snapshot')
             if route == 'health':
                 status, body = 200, b'ok'
-            elif route == 'subscription':
-                record = json.loads(DATA.read_text()).get(self.path[5:])
+            elif match:
+                record = json.loads(DATA.read_text()).get(token)
                 if record and record[0] > time.time():
                     expires, feed = record[:2]
                     upload, download = record[2:4] if len(record)>=4 else (0,0)
                     if isinstance(feed,dict):
-                        feed=authorize(self.headers,self.path[5:],feed)
+                        feed=authorize(self.headers,token,feed)
                     if feed:
                         # The original Android client decodes a single URI.
                         if self.headers.get('User-Agent','').startswith('Evermore-Android'):
@@ -205,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    request_queue_size = 128
     slots = BoundedSemaphore(32)
 
     def process_request(self, request, address):
@@ -232,6 +247,7 @@ class Server(ThreadingHTTPServer):
 def serve(cert, key, addr=('0.0.0.0', 9443)):
     srv = Server(addr, Handler)
     srv.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    srv.context.set_alpn_protocols(['http/1.1'])
     srv.context.load_cert_chain(cert, key)
     return srv
 
