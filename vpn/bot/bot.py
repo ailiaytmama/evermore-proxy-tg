@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS referrals (
   guest INTEGER PRIMARY KEY, host INTEGER NOT NULL, joined INTEGER NOT NULL,
   payment INTEGER UNIQUE, CHECK(guest<>host));
 CREATE INDEX IF NOT EXISTS referrals_host ON referrals(host);
+CREATE TABLE IF NOT EXISTS receipt_queue (
+ pid INTEGER PRIMARY KEY, due INTEGER NOT NULL, retries INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS payment_wait (
  uid INTEGER PRIMARY KEY, pid INTEGER UNIQUE, started INTEGER, previous INTEGER);
 CREATE TABLE IF NOT EXISTS pays (
@@ -124,7 +126,8 @@ def days_left(ts):
 
 def read(path, default=""):
     try:
-        return open(path).read().strip()
+        with open(path) as source:
+            return source.read().strip()
     except Exception:
         return default
 
@@ -177,8 +180,7 @@ def bot_username():
 
 # ───────────────────────── VPN ─────────────────────────
 def happ_subscription(u, tls=False):
-    """Ссылка подписки. HAPP получает HTTP :8880, если он включён (TLS к IP режут
-    некоторые сети). Evermore Android принимает только HTTPS :9443."""
+    """Issue only HTTPS links. Existing imports keep their original endpoint."""
     import hashlib, ipaddress, uuid
     if not active(u) or not u["uuid"] or not os.path.isfile(os.path.join(DIR, "happ.enabled")):
         return ""
@@ -189,8 +191,6 @@ def happ_subscription(u, tls=False):
     except ValueError:
         return ""
     token = hashlib.sha256(("evermore-happ-v1:" + u["uuid"]).encode()).hexdigest()
-    if not tls and os.path.isfile(os.path.join(DIR, "plain-sub.enabled")):
-        return f"http://{ip}:8880/sub/{token}"
     return f"https://{ip}:9443/sub/{token}"
 
 
@@ -265,8 +265,14 @@ def grant_terms(uid,qty):
     trim_devices(uid)
     ends=dict(db.execute("SELECT slot,until_ts FROM device_terms WHERE uid=?",(uid,)).fetchall())
     now=int(time.time())
-    for slot in sorted(range(3,7),key=lambda n:ends.get(n,0))[:qty]:
+    # Older databases allow four slots. Preserve existing terms, but sell at most three extras.
+    active_slots=[n for n in ends if ends[n]>now]
+    free=[n for n in range(3,7) if n not in active_slots]
+    slots=free[:max(0,3-len(active_slots))]+active_slots
+    for _ in range(qty):
+        slot=min(slots,key=lambda n:ends.get(n,0))
         end=max(now,ends.get(slot,0))+MONTH
+        ends[slot]=end
         db.execute('INSERT OR REPLACE INTO device_terms VALUES (?,?,?)',(uid,slot,end))
 
 
@@ -292,7 +298,7 @@ def show_devices(u):
     send(uid,text,kb)
 
 
-def incoming(token, fingerprint, platform):
+def incoming(token, fingerprint, platform, deny=lambda:None):
     if not all(re.fullmatch('[a-f0-9]{64}',x) for x in (token,fingerprint)):
         return
     if platform not in ('Android','iOS','Windows','macOS','Linux','TV','PC','HAPP'):
@@ -305,6 +311,7 @@ def incoming(token, fingerprint, platform):
         trim_devices(uid)
         blocked=db.execute("SELECT id,platform FROM bindings WHERE uid=? AND fingerprint=? AND retired=2",(uid,fingerprint)).fetchone()
         if blocked:
+            deny()
             # Отключённое через /devices устройство не подключается само. Подскажем, как вернуть.
             seen=db.execute("SELECT v FROM kv WHERE k=?",(f"devblk:{blocked['id']}",)).fetchone()
             if seen and time.time()-int(seen[0])<3600:
@@ -317,6 +324,7 @@ def incoming(token, fingerprint, platform):
             else:
                 db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(?,?,?,?)",(uid,fingerprint,platform,str(uuidlib.uuid4())))
         if full:
+            deny()
             # Не чаще раза в час: HAPP повторяет запрос при каждом обновлении.
             seen=db.execute("SELECT v FROM kv WHERE k=?",(f"devfull:{uid}",)).fetchone()
             if seen and time.time()-int(seen[0])<3600:
@@ -348,9 +356,17 @@ def device_listener():
         os.chmod(DEVICE_SOCKET,0o660)
         while True:
             try:
-                parts=sock.recv(512).decode('ascii').split()
+                data,peer=sock.recvfrom(512)
+                parts=data.decode('ascii').split()
+                def deny():
+                    # Only a one-byte negative acknowledgement to our ephemeral local peer.
+                    if isinstance(peer,bytes) and re.fullmatch(rb'\x00evermore-[0-9a-f]{32}',peer):
+                        try:
+                            sock.sendto(b'N',socket.MSG_DONTWAIT,peer)
+                        except OSError:
+                            pass
                 if len(parts)==3:
-                    incoming(*parts)
+                    incoming(*parts,deny=deny)
             except Exception:
                 print('[devices] request failed',flush=True)
 
@@ -435,16 +451,21 @@ def _sync_xray(force=False):
         else:
             want=sorted(row["uuid"] for row in rows)
     try:
-        have = sorted(json.load(open(CLIENTS)))
+        with open(CLIENTS) as current:
+            have = sorted(json.load(current))
     except Exception:
         have = None
     if want == have and not force:
         return
     tmp = CLIENTS + ".tmp"
-    json.dump(want, open(tmp, "w"))
+    with open(tmp, "w") as updated:
+        json.dump(want, updated)
     os.replace(tmp, CLIENTS)
-    r = subprocess.run(["/usr/local/bin/evermore-vpn", "reload"], capture_output=True, text=True)
-    if r.returncode and DEVICE_MODE:
+    try:
+        r = subprocess.run(["/usr/local/bin/evermore-vpn", "reload"], capture_output=True, text=True)
+        if r.returncode:
+            raise RuntimeError("Xray reload failed")
+    except (OSError, RuntimeError):
         # Force the next synchronization to retry the reload.
         if have is not None:
             with open(tmp,"w") as old:
@@ -452,7 +473,7 @@ def _sync_xray(force=False):
             os.replace(tmp,CLIENTS)
         else:
             os.unlink(CLIENTS)
-        raise RuntimeError("Xray reload failed")
+        raise
     print(f"[xray] reload → {r.returncode} {r.stderr.strip()[-200:]}", flush=True)
 
 
@@ -512,9 +533,11 @@ def referral_info(uid):
 
 def show_refs(u):
     r = referral_info(u["id"])
+    held=int(kv(f"held_ref:{u['id']}","0"))
+    note=f"Из них {held} дн. ждут восстановления подписки.\n" if held else ""
     link = f"https://t.me/{bot_username()}?start=ref_{r['token']}"
     send(u["id"], f"👥 <b>Рефералы</b>\nПриглашено: {r['total']} · Оплатили: {r['paid']} · Бонус: +{7*r['paid']} дн.\n\n"
-         "Только для новых пользователей. Друг должен впервые запустить бота по вашей ссылке. После первой оплаты друга вы оба получите по 7 дней. Пробный период и продления не учитываются.\n\n"
+         f"{note}Только для новых пользователей. Друг должен впервые запустить бота по вашей ссылке. После первой оплаты друга вы оба получите по 7 дней. Пробный период и продления не учитываются.\n\n"
          + link, main_kb(u) if active(u) else None, disable_notification=True)
 
 
@@ -673,6 +696,10 @@ def credit(uid, days):
     # Independent gifts/credits must survive a subsequent rejection.
     finish_wait(uid)
     u = user(uid)
+    held=int(kv(f"held_ref:{uid}", "0"))
+    if days is not None:
+        days += held
+    db.execute("DELETE FROM kv WHERE k IN (?,?)",(f"held_ref:{uid}",f"revoked:{uid}"))
     base = max(int(time.time()), u["expires"] or 0)
     end = FOREVER if days is None or base >= FOREVER else base + days * 86400
     db.execute("UPDATE users SET expires=?, warned=0, uuid=COALESCE(uuid, ?) WHERE id=?",
@@ -697,6 +724,8 @@ def settle(pid, automatic=False):
             return None
         p = db.execute("SELECT * FROM pays WHERE id=?", (pid,)).fetchone()
         uid = p["uid"]
+        # Save delivery intent in the same transaction as the credit.
+        db.execute("INSERT INTO receipt_queue(pid,due) VALUES (?,?)",(pid,int(time.time())+120))
         if p["months"]==0:
             qty=db.execute("SELECT qty FROM device_pay WHERE pid=?",(pid,)).fetchone()[0]
             grant_terms(uid,qty)
@@ -713,26 +742,41 @@ def settle(pid, automatic=False):
             credit(uid, p["months"]*30 + 7*bonus)
             if bonus:
                 host = db.execute("SELECT host FROM referrals WHERE guest=?", (uid,)).fetchone()[0]
-                credit(host, 7)
-    sync_xray()
+                h=user(host)
+                deferred=bool(kv(f"revoked:{host}") or
+                    (not h["uuid"] and not h["expires"] and kv(f"trial:{host}")))
+                if deferred:
+                    db.execute("INSERT OR REPLACE INTO kv VALUES (?,?)",
+                               (f"held_ref:{host}",str(int(kv(f"held_ref:{host}","0"))+7)))
+                else:
+                    credit(host, 7)
+    try:
+        sync_xray()
+    except Exception as exc:
+        # The invoice is already paid. Housekeeping retries the sync independently.
+        print("[paid-sync]",pid,type(exc).__name__,flush=True)
     if bonus:
         send(uid, "🎁 К подписке добавлено 7 дней за приглашение!")
         h = user(host)
-        set_menu(h)
-        send(host, "🎁 Друг впервые оплатил подписку! Вам начислено 7 дней.", main_kb(h))
+        if deferred:
+            send(host, "🎁 За друга сохранено 7 дней. Добавим их при восстановлении подписки.")
+        else:
+            set_menu(h)
+            send(host, "🎁 Друг впервые оплатил подписку! Вам начислено 7 дней.", main_kb(h))
     return user(uid)
 
 
 def try_code(u, code):
     code = code.strip().upper()
-    with lock:
+    with lock, db:
         c = db.execute("SELECT * FROM codes WHERE code=?", (code,)).fetchone()
         if not c or c["uses"] <= 0:
             return False
         db.execute("UPDATE codes SET uses=uses-1 WHERE code=?", (code,))
         db.execute("UPDATE users SET code=? WHERE id=?", (code, u["id"]))
-        db.commit()
-    u = extend(u["id"], c["days"])
+        credit(u["id"], c["days"])
+    sync_xray()
+    u = user(u["id"])
     send(u["id"], f"✅ Код принят! Доступ открыт на <b>{c['days']} дн.</b>")
     if True:
         notify_admins(f"👋 Новый пользователь по коду <code>{code}</code>: {esc(u['name'])}"
@@ -882,11 +926,55 @@ def kassa_create(pid, amount_rub, months):
     return pay_id, url
 
 
+def deliver_receipt(pid, immediate=False):
+    now=int(time.time())
+    with lock,db:
+        row=db.execute("""SELECT p.uid,q.retries,q.due FROM receipt_queue q
+                          JOIN pays p ON p.id=q.pid WHERE q.pid=? AND p.status='ok'""",(pid,)).fetchone()
+        if not row or (row['due']>now and not (immediate and row['retries']==0)):
+            return
+        delay=min(3600,120*2**min(5,row['retries']))
+        db.execute('UPDATE receipt_queue SET due=?,retries=retries+1 WHERE pid=?',(now+delay,pid))
+    try:
+        u=user(row['uid'])
+        if not send(u['id'],device_receipt(pid,u),main_kb(u,pid) if active(u) else None):
+            return
+        with lock,db:
+            db.execute("DELETE FROM receipt_queue WHERE pid=?",(pid,))
+    except Exception as exc:
+        print("[receipt]",pid,type(exc).__name__,flush=True)
+
+
+def retry_receipts():
+    with lock:
+        ids=[r[0] for r in db.execute("SELECT pid FROM receipt_queue WHERE due<=? ORDER BY due LIMIT 5",(time.time(),))]
+    for pid in ids:
+        deliver_receipt(pid)
+
+
+def receipt_loop():
+    while True:
+        try:
+            retry_receipts()
+        except Exception as exc:
+            print("[receipt]",type(exc).__name__,flush=True)
+        time.sleep(30)
+
+
+# Keep checking older unresolved provider invoices in small batches.
+# Manual payments (ext IS NULL) never enter this path.
+old_check={}
 def kassa_poll():
     """Проверяем незавершённые платежи: оплачено → продлеваем без участия владельца."""
     with lock:
-        rows = db.execute("SELECT * FROM pays WHERE status IN ('new','pending') AND ext IS NOT NULL "
-                          "AND created>?", (int(time.time()) - 7 * 86400,)).fetchall()
+        all_open=db.execute("SELECT * FROM pays WHERE status IN ('new','pending') AND ext IS NOT NULL ORDER BY id DESC").fetchall()
+    now=int(time.time())
+    cutoff=now-7*86400
+    rows=[p for p in all_open if p['created']>cutoff]
+    stale=[p for p in all_open if p['created']<=cutoff and old_check.get(p['id'],0)<=now][:2]
+    for p in stale:
+        old_check[p['id']]=now+3600
+    rows.extend(stale)
     for p in rows:
         try:
             if str(p['ext']).startswith('yk:'):
@@ -896,14 +984,14 @@ def kassa_poll():
                 if YKEY and not kv("tk_key"): continue
                 st = kassa("GetState", PaymentId=p["ext"])
         except Exception as exc:
-            print('[payment-check]',p['id'],type(exc).__name__,flush=True)
+            print('[payment-check]',p['id'],type(exc).__name__,
+                  type(getattr(exc,'reason',None)).__name__,flush=True)
             continue
         status = st.get("Status")
         if status == "CONFIRMED" and str(st.get("Amount")) == str(p["amount"]*100) and str(st.get("PaymentId"))==str(p["ext"]):
             u = settle(p["id"], automatic=True)
             if u:
-                send(u["id"], device_receipt(p["id"],u),
-                     main_kb(u,p["id"]))
+                deliver_receipt(p["id"],immediate=True)
                 set_menu(u)
                 notify_admins(f"✅ Оплачено: EVM-{p['id']} · {p['amount']} ₽ · "
                               f"{esc(u['name'])}{' @' + u['username'] if u['username'] else ''} → до {fmt_date(u['expires'])}")
@@ -1075,8 +1163,7 @@ def pay_decide(pid, ok, msg_id, who):
         u = settle(pid)
         if not u:
             return
-        send(u["id"], device_receipt(pid,u),
-             main_kb(u,pid))
+        deliver_receipt(pid,immediate=True)
         set_menu(u)
         done = f"✅ EVM-{pid}: подтверждено"
         edit(o, msg_id, done) or send(o, done)
@@ -1198,6 +1285,7 @@ def admin(chat, cmd, args, raw_text=""):
             db.execute("DELETE FROM pending_devices WHERE uid=?",(uid,))
             finish_wait(uid)
             db.execute("UPDATE users SET expires=0, uuid=NULL WHERE id=?", (uid,))
+            db.execute("INSERT OR REPLACE INTO kv VALUES (?, '1')",(f"revoked:{uid}",))
             # Отключённый вручную не должен получить пробные 72 часа заново.
             db.execute("INSERT OR IGNORE INTO kv VALUES (?,?)", (f"trial:{uid}", "revoked"))
             db.commit()
@@ -1484,6 +1572,7 @@ def main():
     if DEVICE_MODE:
         threading.Thread(target=device_listener,daemon=True).start()
     threading.Thread(target=housekeeping, daemon=True).start()
+    threading.Thread(target=receipt_loop,daemon=True).start()
     threading.Thread(target=kassa_loop, daemon=True).start()
     offset = 0
     while True:
