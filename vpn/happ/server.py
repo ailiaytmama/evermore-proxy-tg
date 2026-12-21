@@ -65,7 +65,9 @@ def export(base=BASE, target=DATA, meter=None, fleet=FLEET):
         for site, name, address, ws, live, _ in nodes:
             if live:
                 entries.append(dict(cfg, ps=name, add=address, path=ws, id=satellite_id(client,site)))
-        lines = [b'vmess://' + base64.b64encode(json.dumps(c).encode()) for c in entries]
+        lines = [b'vmess://' + base64.b64encode(
+            json.dumps(c, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        ) for c in entries]
         return base64.b64encode(b'\n'.join(lines)).decode()
     with sqlite3.connect((base/'bot.db').as_uri()+'?mode=ro', uri=True) as db:
         db.execute('BEGIN')
@@ -106,16 +108,28 @@ def export(base=BASE, target=DATA, meter=None, fleet=FLEET):
 
 
 DEVICE_SOCKET='/run/evermore-devices.sock'
+CHECK = Path('/run/evermore-happ-check')
+
+
+def trace(event):
+    # Short operator-initiated test. Never include request data or exceptions.
+    try:
+        if 0 <= time.time() - CHECK.stat().st_mtime < 180:
+            print('HAPP-CHECK', event, flush=True)
+    except OSError:
+        pass
 
 
 def authorize(headers,token,access):
     hw=headers.get('X-HWID','').strip()
     if not re.fullmatch(r'[a-zA-Z0-9_=:.-]{8,160}',hw):
+        trace('device=invalid' if hw else 'device=missing')
         return None
     fingerprint=hashlib.sha256((token+':'+hw).encode()).hexdigest()
     item=access.get(fingerprint)
     if item and item[0]>time.time():
         return item[1]
+    trace('device=checking')
     info=' '.join(headers.get(k,'') for k in ('X-Device-OS','X-Device-Model','User-Agent')).lower()
     platform=next((name for pattern,name in (
         ('android tv|androidtv|smart.?tv|tvbox|tv box|apple.?tv|tvos|google tv|fire tv|bravia|shield|mi box|tizen|webos','TV'),
@@ -135,17 +149,23 @@ def authorize(headers,token,access):
 
 
 class Handler(BaseHTTPRequestHandler):
+    disable_nagle_algorithm = True
+
     def log_message(self, *args):
         pass  # Never log bearer URLs.
 
     def do_GET(self):
+        started = time.monotonic()
+        route = 'health' if self.path == '/health' else (
+            'subscription' if re.fullmatch('/sub/[0-9a-f]{64}', self.path) else 'other')
+        trace(f'{self.command} {route}')
         status, body, expires = 404, b'', 0
         try:
             if time.time() - DATA.stat().st_mtime > 90:
                 raise ValueError('expired snapshot')
-            if self.path == '/health':
+            if route == 'health':
                 status, body = 200, b'ok'
-            elif re.fullmatch('/sub/[0-9a-f]{64}', self.path):
+            elif route == 'subscription':
                 record = json.loads(DATA.read_text()).get(self.path[5:])
                 if record and record[0] > time.time():
                     expires, feed = record[:2]
@@ -165,6 +185,7 @@ class Handler(BaseHTTPRequestHandler):
         if status==403:
             print('HAPP: limit or activation delay' if self.headers.get('X-HWID') else 'HAPP: missing HWID',flush=True)
         self.send_header('Cache-Control', 'private, no-store')
+        self.send_header('Connection', 'close')
         self.send_header('Content-Type', 'text/plain; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         if expires and status==200:
@@ -174,7 +195,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Subscription-Userinfo', f'upload={upload}; download={download}; total=0; expire={expires}')
         self.end_headers()
         if self.command == 'GET':
-            self.wfile.write(body)
+            # Keep each TLS write small, even for larger multi-region profiles.
+            for offset in range(0, len(body), 1024):
+                self.wfile.write(body[offset:offset+1024])
+        elapsed = round(1000 * (time.monotonic()-started))
+        trace(f'{self.command} {route} HTTP={status} ms={elapsed} bytes={len(body) if self.command=="GET" else 0}')
 
     do_HEAD = do_GET
 
@@ -184,17 +209,21 @@ class Server(ThreadingHTTPServer):
 
     def process_request(self, request, address):
         if not self.slots.acquire(False):
+            trace('server=busy')
             request.close()
             return
         request.settimeout(8)
         super().process_request(request, address)
 
     def process_request_thread(self, request, address):
+        stage = 'TLS'
         try:
             with self.context.wrap_socket(request, server_side=True) as conn:
+                stage = 'HTTP'
+                trace('TLS=ok')
                 self.finish_request(conn, address)
-        except OSError:
-            pass
+        except OSError as error:
+            trace(f'{stage}={type(error).__name__}')
         finally:
             request.close()
             self.slots.release()
