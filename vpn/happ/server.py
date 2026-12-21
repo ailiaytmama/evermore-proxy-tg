@@ -138,13 +138,31 @@ def authorize(headers,token,access):
         if re.search(pattern,info)),'HAPP')
     with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as sock:
         sock.settimeout(0.3)
+        # A refusal may arrive before the first export. Never grant via this channel.
+        replies=False
+        if hasattr(sock,'recvfrom'):
+            try:
+                sock.bind(b'\0evermore-'+os.urandom(16).hex().encode())
+                replies=True
+            except OSError:
+                pass
         sock.sendto(f'{token} {fingerprint} {platform}'.encode(),DEVICE_SOCKET)
-    for _ in range(32):
-        time.sleep(0.18)
-        row=json.loads(DATA.read_text()).get(token)
-        if not row or row[0]<=time.time() or not isinstance(row[1],dict): break
-        item=row[1].get(fingerprint)
-        if item and item[0]>time.time(): return item[1]
+        sock.settimeout(0.18)
+        for _ in range(32):
+            if replies:
+                try:
+                    decision,source=sock.recvfrom(8)
+                    if source==DEVICE_SOCKET and decision==b'N':
+                        trace('device=denied')
+                        return None
+                except socket.timeout:
+                    pass
+            else:
+                time.sleep(0.18)
+            row=json.loads(DATA.read_text()).get(token)
+            if not row or row[0]<=time.time() or not isinstance(row[1],dict): break
+            item=row[1].get(fingerprint)
+            if item and item[0]>time.time(): return item[1]
     return None
 
 
