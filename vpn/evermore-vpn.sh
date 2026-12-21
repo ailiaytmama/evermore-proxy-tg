@@ -426,14 +426,6 @@ cmd_bot_update() {
     || die "Не удалось скачать бота"
   python3 -m py_compile /opt/evermore-bot/bot.py.new || die "В новом bot.py ошибка — оставляю старый"
   mv /opt/evermore-bot/bot.py.new /opt/evermore-bot/bot.py
-  if [ -f /opt/evermore-happ/server.py ]; then
-    # Сервер подписки HAPP обновляется вместе с ботом.
-    curl -fsSL "https://raw.githubusercontent.com/ailiaytmama/evermore-proxy-tg/main/vpn/happ/server.py?$(date +%s)" -o /opt/evermore-happ/server.py.new \
-      && python3 -m py_compile /opt/evermore-happ/server.py.new \
-      && install -m 644 /opt/evermore-happ/server.py.new /opt/evermore-happ/server.py \
-      && systemctl restart evermore-happ
-    rm -f /opt/evermore-happ/server.py.new
-  fi
   systemctl restart evermore-bot
   sleep 2
   systemctl is-active --quiet evermore-bot && echo "Бот обновлён и работает" || die "Бот не запустился: journalctl -u evermore-bot -n 30"

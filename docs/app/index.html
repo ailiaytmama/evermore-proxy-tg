@@ -669,7 +669,7 @@ function connect(native){
     ['Готово',()=>done(native)]],native?[]:[['Скопировать ссылку',copySubscription]],'key');
 }
 function done(native){
-  screenStep(2,'Готово!',native?'Нажмите кнопку подключения в Evermore VPN.':'В HAPP выберите «🇸🇪 Швеция» в профиле Evermore VPN и нажмите кнопку подключения.',[['На главную',()=>go('home')]],[],'ok');
+  screenStep(2,'Готово!',native?'Нажмите кнопку подключения в Evermore VPN.':'В HAPP откройте профиль Evermore VPN, выберите сервер и нажмите кнопку подключения.',[['На главную',()=>go('home')]],[],'ok');
   confetti();
 }
 function confetti() {
