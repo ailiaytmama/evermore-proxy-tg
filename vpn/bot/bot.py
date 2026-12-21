@@ -299,22 +299,30 @@ def incoming(token, fingerprint, platform):
         if uid is None:
             return
         trim_devices(uid)
-        if db.execute("SELECT 1 FROM bindings WHERE uid=? AND fingerprint=? AND retired=2",(uid,fingerprint)).fetchone():
-            return
-        if not any(r['fingerprint']==fingerprint for r in bound(uid)):
+        blocked=db.execute("SELECT id,platform FROM bindings WHERE uid=? AND fingerprint=? AND retired=2",(uid,fingerprint)).fetchone()
+        if blocked:
+            # Отключённое через /devices устройство не подключается само. Подскажем, как вернуть.
+            seen=db.execute("SELECT v FROM kv WHERE k=?",(f"devblk:{blocked['id']}",)).fetchone()
+            if seen and time.time()-int(seen[0])<3600:
+                return
+            db.execute("INSERT OR REPLACE INTO kv VALUES (?,?)",(f"devblk:{blocked['id']}",str(int(time.time()))))
+        full=False
+        if not blocked and not any(r['fingerprint']==fingerprint for r in bound(uid)):
             if not can_add(uid,platform):
                 full=True
             else:
-                full=False
                 db.execute("INSERT INTO bindings(uid,fingerprint,platform,key) VALUES(?,?,?,?)",(uid,fingerprint,platform,str(uuidlib.uuid4())))
-        else:
-            full=False
         if full:
             # Не чаще раза в час: HAPP повторяет запрос при каждом обновлении.
             seen=db.execute("SELECT v FROM kv WHERE k=?",(f"devfull:{uid}",)).fetchone()
             if seen and time.time()-int(seen[0])<3600:
                 return
             db.execute("INSERT OR REPLACE INTO kv VALUES (?,?)",(f"devfull:{uid}",str(int(time.time()))))
+    if blocked:
+        send(uid,f"🔒 {blocked['platform']} №{blocked['id']} пытается обновить подписку, но вы отключили это устройство в /devices.\n\n"
+                 "Если это ваше устройство, разблокируйте его и обновите подписку в HAPP.",
+             [[dict(text=f"Разблокировать {blocked['platform']} №{blocked['id']}",callback_data=f"devallow:{blocked['id']}")]])
+        return
     if full:
         kind={'PC':'компьютера','TV':'телевизора'}.get(category(platform),'телефона')
         send(uid,f"📵 Новое устройство ({platform}) не подключено: место {kind} уже занято.\n\n"
@@ -354,7 +362,7 @@ def device_action(u,verb,arg,msg):
     if not active(u) or not DEVICE_MODE:
         return send(uid,"Нужна активная подписка.")
     if verb=='devdel' and arg.isdigit():
-        return edit(uid,msg,"Отключить ключ? Соединение на этом устройстве перестанет работать.",[[dict(text="Да, отключить",callback_data="devdrop:"+arg),dict(text="Назад",callback_data="devices")]])
+        return edit(uid,msg,"Отключить устройство? Оно перестанет работать и не подключится снова, пока вы не разблокируете его здесь же, в /devices.",[[dict(text="Да, отключить",callback_data="devdrop:"+arg),dict(text="Назад",callback_data="devices")]])
     result="Запрос устарел. Откройте /devices."
     changed=False
     with lock, db:
