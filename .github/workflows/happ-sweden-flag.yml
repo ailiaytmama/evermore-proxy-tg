@@ -1,0 +1,58 @@
+name: Happ Sweden flag
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Verify without changes, or ensure the Swedish flag"
+        type: choice
+        options:
+          - verify
+          - apply
+        default: verify
+        required: true
+permissions: {}
+concurrency:
+  group: happ-production
+  cancel-in-progress: false
+
+jobs:
+  sweden-flag:
+    if: github.ref == 'refs/heads/main'
+    environment: happ-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      HAPP_OPERATION: ${{ inputs.operation }}
+      HAPP_SSH_HOST: ${{ vars.HAPP_SSH_HOST }}
+      HAPP_SSH_KEY: ${{ secrets.HAPP_SSH_KEY }}
+      HAPP_SSH_KNOWN_HOSTS: ${{ secrets.HAPP_SSH_KNOWN_HOSTS }}
+    steps:
+      - name: Run fixed Happ operation
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${HAPP_SSH_HOST:?Missing HAPP_SSH_HOST variable}"
+          : "${HAPP_SSH_KEY:?Missing HAPP_SSH_KEY secret}"
+          : "${HAPP_SSH_KNOWN_HOSTS:?Missing HAPP_SSH_KNOWN_HOSTS secret}"
+          [[ "$HAPP_SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -f -- "$dir/key" "$dir/known_hosts"; rmdir -- "$dir"' EXIT
+          printf '%s\n' "$HAPP_SSH_KEY" > "$dir/key"
+          printf '%s\n' "$HAPP_SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+          unset HAPP_SSH_KEY HAPP_SSH_KNOWN_HOSTS
+          case "$HAPP_OPERATION" in
+            verify) remote=verify-sweden-flag ;;
+            apply) remote=ensure-sweden-flag ;;
+            *) exit 64 ;;
+          esac
+          result="$(ssh -F /dev/null -p 22 -o BatchMode=yes -o ConnectTimeout=10 \
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null \
+            -o UserKnownHostsFile="$dir/known_hosts" -o HostKeyAlgorithms=ssh-ed25519 \
+            -o IdentitiesOnly=yes -i "$dir/key" "evermore-deploy@$HAPP_SSH_HOST" "$remote")"
+          status="${result##*$'\n'}"
+          case "$HAPP_OPERATION:$status" in
+            verify:HAPP_FLAG_READY|apply:HAPP_FLAG_ALREADY_SET|apply:HAPP_FLAG_APPLIED)
+              printf '%s\n' "$status" ;;
+            *) printf '%s\n' 'Unexpected response; is the restricted server handler installed?' >&2; exit 1 ;;
+          esac
