@@ -1,0 +1,33 @@
+name: Evermore server and Mini App checks
+on:
+  pull_request:
+    paths:
+      - "vpn/**"
+      - "docs/app/**"
+      - ".github/workflows/evermore-ci.yml"
+      - "scripts/check-evermore.sh"
+  push:
+    branches:
+      - main
+      - kenn/evermore-ci
+    paths:
+      - "vpn/**"
+      - "docs/app/**"
+      - ".github/workflows/evermore-ci.yml"
+      - "scripts/check-evermore.sh"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evermore-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test bot, billing fixtures, Happ, regions and Mini App
+        run: bash scripts/check-evermore.sh
