@@ -1,0 +1,1 @@
+# Public certificate SHA-256 hashes of revoked release identities; populated from verified prior APKs before release.

@@ -40,3 +40,10 @@ vpn-app/.gradle/
 
 __pycache__/
 *.pyc
+
+# Signing materials must never enter source control
+*.jks.b64
+*.keystore.b64
+*.p12
+*.pfx
+.github/evermore-keystore.b64

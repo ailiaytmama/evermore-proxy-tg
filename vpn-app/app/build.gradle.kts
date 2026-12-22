@@ -17,24 +17,12 @@ android {
         ndk { abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a")) }
     }
 
-    val ciKeystore = System.getenv("EVERMORE_KEYSTORE")?.let { file(it) }
-    signingConfigs {
-        create("evermore") {
-            if (ciKeystore != null && ciKeystore.exists()) {
-                storeFile = ciKeystore
-                storePassword = "evermore"
-                keyAlias = "evermore"
-                keyPassword = "evermore"
-            }
-        }
-    }
-
+    // Release APKs remain unsigned here; only the protected CI signer signs them.
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (ciKeystore != null && ciKeystore.exists()) signingConfig = signingConfigs.getByName("evermore")
         }
     }
     compileOptions {

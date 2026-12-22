@@ -1,0 +1,59 @@
+name: Android signing safety checks
+on:
+  push:
+    branches: [kenn/android-release-hardening]
+  pull_request:
+    paths:
+      - '.github/workflows/build.yml'
+      - '.github/workflows/vpn-app.yml'
+      - '.github/workflows/android-signing-check.yml'
+      - 'app/build.gradle.kts'
+      - 'vpn-app/app/build.gradle.kts'
+      - 'scripts/sign-android-release.sh'
+      - 'scripts/revoked-android-signers.txt'
+permissions:
+  contents: read
+jobs:
+  signing-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Validate sign-only workflow and temporary fixture (no production secrets)
+        run: |
+          set -euo pipefail
+          test ! -f .github/evermore-keystore.b64
+          ! grep -Eq 'storePassword[[:space:]]*=|keyPassword[[:space:]]*=' app/build.gradle.kts vpn-app/app/build.gradle.kts
+          bash -n scripts/sign-android-release.sh
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          bash scripts/test-android-signing.sh
+      - name: Verify previously distributed public APK identities by digest
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          curl --retry 2 -fsSL "https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/v1.0.40/EvermoreProxyTG-40-arm64.apk" -o "$work/proxy.apk"
+          curl --retry 2 -fsSL "https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/vpn-v1.19/EvermoreVPN-1.19.apk" -o "$work/vpn.apk"
+          (cd "$work" && printf '%s  %s\n' 994da8d96c8c7b214c2b961752c7bc58e1a94815048d53f9d8890dddd40a5671 proxy.apk 8397361889e6d5605ee1acc832450e14193761758e8365ddcfab48c9aa015bf0 vpn.apk | sha256sum -c -)
+          for apk in "$work/"*.apk; do
+            echo "Verified public release $(basename "$apk")"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | grep '^Signer #1 certificate SHA-256 digest:'
+          done
+  gradle-config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure both Android projects without signing secrets
+        run: |
+          set -euo pipefail
+          bash gradlew --no-daemon :app:tasks --all > /dev/null
+          (cd vpn-app && bash gradlew --no-daemon :app:tasks --all > /dev/null)
