@@ -59,6 +59,7 @@ PY
 
 echo 'Testing Mini App primary and backup HAPP subscription links'
 node scripts/test-miniapp-happ.js
+node scripts/test-miniapp-promo.js
 
 echo 'Testing bot, referrals and mocked payment provider'
 timeout 60s python3 -m unittest discover -s vpn/bot -p 'test_*.py'
