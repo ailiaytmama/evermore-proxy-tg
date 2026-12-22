@@ -49,8 +49,50 @@ async function main(){
     assert.equal(launch.clicked,allowed);
     if(allowed)assert.equal(launch.href,'happ://add/'+url);
   }
-  assert(app.includes('id="happ-error" aria-expanded="false" aria-controls="happ-backup"'));
-  assert(app.includes('Произошла ошибка?'));
+  assert(!app.includes('Произошла ошибка?'));
+  assert(!app.includes('backup-preview'));
+  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary'].map(id=>[id,{style:{},replaceChildren(...children){this.children=children}}]));
+  const stages=app.slice(app.indexOf('function screenStep('),app.indexOf('function confetti('));
+  const backup=app.slice(app.indexOf('function showBackup('),app.indexOf("document.querySelectorAll('.contact')"));
+  const events=[];
+  const context={...helpers,subscription:de,alternateSubscription:se,readySubscription:Promise.resolve(de),
+    HAPP_ORIGINS:['https://83.141.64.134:9443','https://147.45.40.57'],
+    $:id=>elements[id],document:{querySelectorAll:()=>[],createElement:()=>({style:{}})},
+    ICON:{key:'key',dl:'dl',ok:'ok'},go:v=>events.push(v),support:()=>events.push('support'),
+    addHapp:()=>events.push('primary'),addBackupHapp:()=>events.push('backup'),copyAndroidKey:()=>events.push('native'),
+    copySubscription:()=>events.push('copy'),confetti:()=>{},toast:()=>{},stores:{Android:['Google Play','https://example.org']},openExternal:()=>{}};
+  vm.createContext(context);
+  vm.runInContext(stages+'\n'+backup,context);
+  context.install('Android',false,false);
+  assert.equal(elements.options.children.length,0);
+  assert.equal(elements['s-third'].style.display,'none');
+  elements['s-next'].onclick();
+  assert.equal(elements['s-main'].textContent,'Добавить в HAPP');
+  assert.equal(elements['s-next'].textContent,'Готово');
+  assert.equal(elements['s-third'].textContent,'Ошибка?');
+  assert.equal(elements['s-third'].className,'btn danger');
+  assert.equal(elements.options.children.length,0);
+  elements['s-third'].onclick();
+  assert.equal(elements['s-title'].textContent,'Резервная ссылка');
+  assert.match(elements['s-sub'].textContent,/Швецию/);
+  assert.deepEqual(events,['setup']); // no import until explicit button press
+  elements['s-main'].onclick();
+  elements['s-third'].onclick();
+  assert.deepEqual(events,['setup','backup','support']);
+  elements['s-next'].onclick();
+  assert.equal(elements['s-next'].textContent,'Готово');
+  elements['s-main'].onclick();
+  assert.equal(events.at(-1),'primary');
+  context.alternateSubscription=de;
+  context.showBackup();
+  assert.match(elements['s-sub'].textContent,/Германию/);
+  context.connect(true);
+  assert.equal(elements['s-third'].style.display,'none');
+  context.alternateSubscription='';
+  await context.showBackup();
+  assert.equal(elements['s-title'].textContent,'Ссылка недоступна');
+  assert.equal(elements['s-main'].textContent,'Поддержка');
+  assert.equal(elements['s-third'].style.display,'none');
   assert(app.includes("page.hash=url;"));
   console.log('PASS primary/backup HTTPS links: shared token, cached fragments, disabled and invalid links, launcher');
 }
