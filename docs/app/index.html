@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
 <title>Evermore VPN</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
@@ -348,6 +349,24 @@ try {
   const b = h.replace(/-/g,'+').replace(/_/g,'/');
   D = JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4)))));
 } catch (e) { D = {}; }
+// The URL fragment is not authenticated. Never use it to pick an external
+// destination, including APK downloads, Telegram support or payment bot.
+// Populate only verified deployment constants; defaults fail closed.
+const TRUSTED_DESTINATIONS = Object.freeze({bot:'',support:'',apk:''});
+function pinnedHandle(value) {
+  return typeof value==='string' && /^[A-Za-z0-9_]{5,32}$/.test(value)?value:'';
+}
+function pinnedApk(value) {
+  if(typeof value!=='string') return '';
+  // Only an explicitly verified release asset is permitted. Empty means
+  // downloads are disabled (e.g. while rotating the APK signing key).
+  return /^https:\/\/github\.com\/ailiaytmama\/evermore-proxy-tg\/releases\/download\/vpn-v[0-9]+(?:\.[0-9]+)*\/[A-Za-z0-9._-]+\.apk$/.test(value)?value:'';
+}
+if (!D || typeof D!=='object' || Array.isArray(D)) D={};
+D.b=pinnedHandle(TRUSTED_DESTINATIONS.bot);
+const officialSupport=pinnedHandle(TRUSTED_DESTINATIONS.support);
+D.s=officialSupport?'https://t.me/'+officialSupport:'';
+D.a=pinnedApk(TRUSTED_DESTINATIONS.apk);
 
 if (tg) { tg.ready(); tg.expand(); }
 const dark = tg ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -388,7 +407,7 @@ function deviceUpdate(){
   $('device-selected').textContent=deviceText(n);
   $('device-price').textContent=n===3?'Включено':'+'+(n-3)*90+' ₽ / 30 дн.';
   for(const tick of $('device-ticks').children) tick.setAttribute('aria-pressed',String(+tick.textContent===n));
-  buy.disabled=delta<=0 || !D.devices?.sales || D.e<=Date.now()/1000;
+  buy.disabled=delta<=0 || !D.b || !D.devices?.sales || D.e<=Date.now()/1000;
   buy.textContent=delta<0?'Уже оплачено':delta===0?'Текущий лимит':!D.devices?'Обновите данные через /start':!D.devices.sales?'Оплата пока выключена':D.e<=Date.now()/1000?'Продлите подписку':'Добавить за '+delta*90+' ₽';
   $('device-note').textContent=delta<0?'Без автосписаний. Лимит уменьшится по окончании оплаченного срока. Отключить устройство можно в Telegram.':delta===0?'В Telegram можно отключить устройство.':!D.devices?'Заново откройте приложение из сообщения бота.':'Доплата за 30 дней — '+delta*90+' ₽. Без автосписаний.';
 }
@@ -577,8 +596,8 @@ function go(v) {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1800); }
-function openExternal(url) { if (tg) tg.openLink(url); else window.open(url, '_blank'); }
-function openApk() { if (D.a) openExternal(D.a); else toast('Запросите приложение у бота'); }
+function openExternal(url) { if (tg) tg.openLink(url); else window.open(url, '_blank','noopener,noreferrer'); }
+function openApk() { if (D.a) openExternal(D.a); else toast('Скачивание Evermore APK временно недоступно'); }
 function support() { if (!D.s) return toast('Откройте приложение из бота через /start'); if (D.s) { tg ? tg.openTelegramLink(D.s) : openExternal(D.s); } }
 const checkout=$('checkout');
 const validPrice=n=>Number.isSafeInteger(n)&&n>0&&n<1e9;
@@ -595,7 +614,7 @@ function pay(){
 function showOrder(review){
   const next=$('order-next'), price=rates[selected], months=selected?3:1;
   const legacy=!Array.isArray(D.plans);
-  const ready=legacy?!D.paused:D.checkout===true;
+  const ready=Boolean(D.b) && (legacy?!D.paused:D.checkout===true);
   $('checkout-title').textContent=review?'Проверка заказа':'Продление подписки';
   $('order-devices').textContent=deviceText(deviceLimit());
   $('plans').hidden=review;
@@ -749,7 +768,7 @@ function remoteInstall(os,native,name,url){
       [native?(D.devices?'Получить ключ в боте':'Скопировать ключ'):'Скопировать ссылку',native?copyAndroidKey:copySubscription],
       ['Готово',()=>done(native)],unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(keyStep,true,native),'danger']],[],'key');
   }
-  if(!url) return screenStep(1,name,'Откройте бота через /start, чтобы получить свежую ссылку на установку.',[
+  if(!url) return screenStep(1,name,native?'Скачивание Evermore APK временно недоступно. Если приложение уже установлено, можно получить ключ.':'Откройте бота через /start, чтобы получить свежую ссылку на установку.',[
     ['Уже установлено',keyStep],['Назад',otherDevice]]);
   screenStep(1,os==='Другие'?'Установка HAPP':name+' · '+os,'Откройте ссылку или скопируйте её кнопкой справа. После установки нажмите «Дальше».',[
     null,['Дальше',keyStep]]);
@@ -773,8 +792,9 @@ function install(os,remote,native){
   const extra=[];
   if(os==='iOS') extra.push(['App Store · Другие регионы',()=>openExternal('https://apps.apple.com/us/app/happ-proxy-utility/id6504287215')]);
   if(os==='Windows') extra.push(['Windows ARM64',()=>openExternal(url.replace('x64','arm64'))]);
-  screenStep(1,name+' · '+os,'После установки вернитесь сюда, чтобы '+(native?'получить ключ.':'добавить подписку.'),[
-    [native?'Скачать Evermore APK':'Скачать · '+store,native?openApk:()=>openExternal(url)],
+  const unavailable=native&&!D.a;
+  screenStep(1,name+' · '+os,unavailable?'Скачивание Evermore APK временно недоступно. Если приложение уже установлено, продолжите.':'После установки вернитесь сюда, чтобы '+(native?'получить ключ.':'добавить подписку.'),[
+    unavailable?null:[native?'Скачать Evermore APK':'Скачать · '+store,native?openApk:()=>openExternal(url)],
     [name+' установлен →',()=>connect(native)]],extra);
 }
 function connect(native){
