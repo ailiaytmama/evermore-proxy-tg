@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>Evermore VPN · HAPP</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse at top,#25264d,#0d101c 72%);color:white;display:grid;place-items:center;min-height:100svh;font:16px/1.5 system-ui;text-align:center}
+main{width:min(88%,380px)}p{color:#c3cae4}a,button{box-sizing:border-box;display:block;width:100%;padding:16px;border:0;border-radius:20px;margin:12px auto;font:inherit;color:white;text-decoration:none;background:#242a40;cursor:pointer}
+a{background:linear-gradient(120deg,#618af3,#875bee)}[hidden]{display:none}
+</style>
+<main><h1>Evermore VPN</h1>
+<p id="info" role="status">Не удалось получить ссылку. Вернитесь в мини-приложение Evermore VPN, откройте его заново через /start и снова нажмите «Добавить в HAPP».</p>
+<a id="launch" hidden>Открыть HAPP</a>
+<button id="copy" hidden>Скопировать ссылку</button>
+</main>
+<script>
+const HAPP_ORIGINS = ['https://83.141.64.134:9443','https://147.45.40.57'];
+function subscriptionParts(value) {
+  if (typeof value !== 'string') return null;
+  for (const origin of HAPP_ORIGINS) {
+    const prefix=origin+'/sub/';
+    if (value.startsWith(prefix) && /^[a-f0-9]{64}$/.test(value.slice(prefix.length))) {
+      return {origin,token:value.slice(prefix.length)};
+    }
+  }
+  return null;
+}
+function unifiedSubscriptionParts(value) {
+  if(typeof value!=='string') return null;
+  const i=value.indexOf('#');
+  if(i<0) return null;
+  const main=value.slice(0,i), primary=subscriptionParts(main);
+  const match=/^Evermore%20VPN\?providerid=([A-Za-z0-9_-]{1,128})&fallback-url=(.+)$/.exec(value.slice(i+1));
+  if(!primary || !match) return null;
+  let backup;
+  try {backup=decodeURIComponent(match[2])} catch {return null}
+  const other=HAPP_ORIGINS.find(origin=>origin!==primary.origin);
+  if(backup!==other+'/sub/'+primary.token || encodeURIComponent(backup)!==match[2]) return null;
+  return {main,backup,provider:match[1]};
+}
+function getUnifiedSubscription(data,primary,backup) {
+  const part=unifiedSubscriptionParts(data?.sub_unified);
+  return part && part.main===primary && part.backup===backup?data.sub_unified:'';
+}
+function validHappLink(value) {return Boolean(subscriptionParts(value)||unifiedSubscriptionParts(value))}
+function decodeLaunchFragment(raw) {
+  if(typeof raw!=='string' || raw.length>4096) return '';
+  if(raw.startsWith('v2-')){
+    const payload=raw.slice(3);
+    if(!/^[A-Za-z0-9_-]+$/.test(payload) || payload.length%4===1) return '';
+    try{
+      const decoded=atob(payload.replace(/-/g,'+').replace(/_/g,'/'));
+      const canonical=btoa(decoded).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      return canonical===payload&&validHappLink(decoded)?decoded:'';
+    }catch{return ''}
+  }
+  if(validHappLink(raw)) return raw;
+  // Older clients may have percent-encoded the entire outer fragment.
+  try {const decoded=decodeURIComponent(raw);return validHappLink(decoded)?decoded:''}
+  catch{return ''}
+}
+const url=decodeLaunchFragment(location.hash.slice(1));
+history.replaceState(null,'',location.pathname);
+if(url){
+  const launch=document.querySelector('#launch'), copy=document.querySelector('#copy'), info=document.querySelector('#info');
+  launch.href='happ://add/'+url;
+  launch.hidden=copy.hidden=false;
+  info.textContent='Разрешите открыть HAPP. Если переход не сработал, нажмите кнопку ниже или скопируйте ссылку и выберите в HAPP «+» → «Из буфера обмена».';
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(url);copy.textContent='Ссылка скопирована'}
+    catch{prompt('Скопируйте ссылку',url)}
+  };
+  // Some desktop browsers require an explicit confirmation for custom schemes.
+  // Leave the manual import and copy controls visible if automatic opening is blocked.
+  try{launch.click()}catch{}
+}
+</script>
+</html>

@@ -677,8 +677,10 @@ const ICON = {
 function openHappSubscription(url){
   if(!validHappLink(url)) return toast('Запросите ссылку через /happ');
   // Telegram accepts HTTPS. Keep the personal URL out of the web server request.
-  const page=new URL('happ.html',location.href);
-  page.hash=url;
+  const page=new URL('happ-v2.html',location.href);
+  // A URL-safe fragment prevents Telegram Desktop or the browser from misparsing the
+  // nested HAPP fragment (#...&fallback-url=...). It never goes to the HTTP server.
+  page.hash='v2-'+btoa(url).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
   openExternal(page.href);
 }
 function addHapp(){return openHappSubscription(unifiedSubscription||subscription)}
