@@ -1,8 +1,8 @@
 # Mini App destination hardening candidate (not production)
 
 Base: public main `e913d7897bf77de4aecd35d3baaa4eea6e7301e4`.
-This branch must **not** be merged or published with blank deployment constants.
-It does not change subscription tokens, automatic fallback, payment provider, Xray, bot or account state. The unified key remains one tile; an explicit error link now exposes the same-token manual backup if automatic fallback fails.
+This branch must **not** be merged or published until the verified bot `/start help` route is deployed and verified. Keep APK blank until signing-key rotation.
+It does not change subscription tokens, automatic fallback, payment provider, Xray, bot or account state. The unified key remains one tile; a small inline error link (not a red tile or duplicate key) now exposes the same-token manual backup if automatic fallback fails.
 
 The base page accepts unsigned URL fragment `D.a` (APK), `D.s` (support) and
 `D.b` (Telegram bot); an attacker can craft a branded URL that sends visitors
@@ -16,16 +16,16 @@ from links opened outside Telegram.
 ## Required release configuration
 
 In `docs/app/index.html`, the static `TRUSTED_DESTINATIONS` object deliberately
-contains the independently verified bot username and blank support/APK placeholders:
+contains the independently verified bot username and an optional standalone support handle and blank APK placeholder:
 
 - `bot`: `EvermoreVPN_bot`, verified as the official payment-provider-linked bot in the user's Dec 21 VPN conversation.
-- `support`: independently verified official support username (not @prefix).
+- `support`: optional independently verified official support username (not @prefix). Blank uses the pinned official bot's explicit `?start=help` route; that bot handler must be deployed and verified before this page is published.
 - `apk`: exact verified signed release asset URL, e.g.
   `https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/vpn-v<version>/<asset>.apk`.
   **Keep this blank until APK signing-key rotation and safe release review
   are complete.** Never use an old release or arbitrary latest/download URL.
 
-Blank values do not fall back to unsigned fragment input. Checkout is routed only to the verified bot, unresolved support shows a refresh hint, and native APK download is hidden while existing native users can still obtain their HTTPS key from the verified bot. Raw legacy VMess keys are no longer copied from user-editable fragment data. HAPP install and
+Blank values do not fall back to unsigned fragment input. Checkout is routed only to the verified bot, blank support routes to the verified bot's explicit help entry, and native APK download is hidden while existing native users can still obtain their HTTPS key from the verified bot. Raw legacy VMess keys are no longer copied from user-editable fragment data. HAPP install and
 subscription routes continue to work.
 
 The real Chromium tests substitute synthetic constants in the local test
