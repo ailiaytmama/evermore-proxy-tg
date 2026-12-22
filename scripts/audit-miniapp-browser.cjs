@@ -275,7 +275,7 @@ async function main(){
   // Security/UX observations: expected checks are deliberately separate from pass count.
   await check('forged fragment support and APK targets ignored',async()=>{
     let a=await app('Android',{...active,a:'https://untrusted.invalid/fake.apk',s:'https://t.me/untrusted_fixture'},[390,844]);
-    try{await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();const supp=(await lastAction(a.page)).value;
+    try{await nav(a.page,'key');await $(a.page,'v-key').getByRole('button',{name:'Поддержка',exact:true}).click();const supp=(await lastAction(a.page)).value;
       await setup(a.page);await click(a.page,'s-next');await click(a.page,'s-main');
       assert.equal(supp,support);assert.equal((await lastAction(a.page)).value,apk);assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
@@ -312,7 +312,7 @@ async function main(){
     let a=await app('Android',active,[390,844]);try{
       await a.page.goto(base+'/app/?unconfigured=1'+fragment({...active,a:'https://untrusted.invalid/bad.apk',b:'untrusted_fixture_bot',s:'https://t.me/untrusted'}));
       await ready(a.page);
-      await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=help'));
+      await nav(a.page,'key');await $(a.page,'v-key').getByRole('button',{name:'Поддержка',exact:true}).click();assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=help'));
       await setup(a.page);await click(a.page,'s-next');
       assert(!(await $(a.page,'s-main').isVisible()));assert.match(await t(a.page,'s-sub'),/временно недоступно/);
       await click(a.page,'s-next');await click(a.page,'s-main');assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=nativekey'));
