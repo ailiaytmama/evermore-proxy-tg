@@ -21,7 +21,7 @@ const legacy={...active};delete legacy.sub_unified;
 // Use fixture constants only in the isolated local server, never in the
 // candidate HTML on disk. Deployment defaults remain blank and fail closed.
 const unconfiguredHtml=files['index.html'];
-const pinMarker="const TRUSTED_DESTINATIONS = Object.freeze({bot:'',support:'',apk:''});";
+const pinMarker="const TRUSTED_DESTINATIONS = Object.freeze({bot:'EvermoreVPN_bot',support:'',apk:''});";
 assert(unconfiguredHtml.toString().includes(pinMarker));
 files['index.html']=Buffer.from(unconfiguredHtml.toString().replace(pinMarker,
   'const TRUSTED_DESTINATIONS = Object.freeze('+JSON.stringify({bot:'fixture_bot',support:'fixture_support',apk})+');'));
@@ -135,6 +135,7 @@ async function main(){
       await ready(p);await nav(p,'key');await layout(p,'v-key');
       assert.equal(await t(p,'primary-label'),'Ключ подписки');
       assert.equal(await $(p,'happ-backup-copy').isVisible(),false);
+      assert(await $(p,'happ-recovery').isVisible());
       assert((await t(p,'preview')).includes(token.slice(0,12)+'…'));
       assert(!(await t(p,'preview')).includes(token));
       await copy(p,'happ-copy',unified);await launch(p,unified);
@@ -164,7 +165,7 @@ async function main(){
       }
       await click(p,'s-next');
       assert.equal(await t(p,'s-main'),'Добавить в HAPP');
-      assert.equal(await t(p,'s-third'),'Поддержка');
+      assert.equal(await t(p,'s-third'),'Ошибка?');
       await click(p,'s-main');
       assert.equal(new URL((await lastAction(p)).value).hash.slice(1),envelope(unified));
       await click(p,'s-next');
@@ -185,7 +186,9 @@ async function main(){
       await remote(p,idx);
       assert.equal(await t(p,'s-main'),'Скопировать ссылку');
       await copy(p,'s-main',unified);
-      assert.equal(await t(p,'s-third'),'Поддержка');
+      assert.equal(await t(p,'s-third'),'Ошибка?');
+      await click(p,'s-third');assert.equal(await t(p,'s-title'),'Резервная ссылка');
+      await copy(p,'s-main',se);
       await click(p,'s-next');assert.equal(await t(p,'s-title'),'Готово!');
       assert.deepEqual(errors,[]);
     }));
@@ -283,31 +286,38 @@ async function main(){
       assert(!(await actions(a.page)).some(x=>String(x.value).includes('untrusted_fixture')));assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
   });
-  await issue('expired cached payload displays importable subscription (backend must enforce expiry)',async()=>{
+  await check('expired cached payload disables import and explains refresh',async()=>{
     let a=await app('Android',{...active,e:Math.floor(Date.now()/1000)-60},[390,844]);
-    try{await nav(a.page,'key');return !(await $(a.page,'import').isDisabled())}finally{await a.close()}
+    try{await nav(a.page,'key');assert(await $(a.page,'import').isDisabled());assert(await $(a.page,'happ-copy').isDisabled());assert.match(await t(a.page,'happ-help'),/Подписка закончилась/);assert.deepEqual(a.errors,[])}finally{await a.close()}
+  });
+  await check('expired while page open blocks copying immediately',async()=>{
+    let a=await app('Android',active,[390,844]);try{await ready(a.page);await nav(a.page,'key');await a.page.evaluate(()=>{D.e=Date.now()/1000-1});await click(a.page,'happ-copy');assert(await $(a.page,'import').isDisabled());assert.match(await t(a.page,'happ-help'),/Подписка закончилась/);assert.deepEqual(await actions(a.page),[])}finally{await a.close()}
   });
   await check('valid JSON null normalized to disabled subscription',async()=>{
     let a=await app('Android',null,[390,844]);try{await nav(a.page,'key');assert(await $(a.page,'import').isDisabled());assert.deepEqual(a.errors,[])}finally{await a.close()}
   });
-  await issue('unified mode hides manual fallback and shows no error retry',async()=>{
-    let a=await app('Windows',active,[1366,768]);try{await ready(a.page);await nav(a.page,'key');const hidden=!(await $(a.page,'happ-backup-copy').isVisible());
-      await setup(a.page);await click(a.page,'s-next');return hidden&&(await t(a.page,'s-third'))==='Поддержка';
+  await check('one unified tile plus manual error recovery on desktop',async()=>{
+    let a=await app('Windows',active,[1366,768]);try{await ready(a.page);await nav(a.page,'key');assert(!(await $(a.page,'happ-backup-copy').isVisible()));
+      await click(a.page,'happ-recovery');assert.equal(await t(a.page,'s-title'),'Резервная ссылка');await click(a.page,'s-main');
+      assert.equal(new URL((await lastAction(a.page)).value).hash.slice(1),envelope(se));await click(a.page,'s-next');assert(await $(a.page,'v-key').isVisible());
+      await setup(a.page);await click(a.page,'s-next');await click(a.page,'s-third');assert.equal(await t(a.page,'s-title'),'Резервная ссылка');
+      assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
   });
   await issue('launcher URL fragment scrubbed but main app bearer fragment remains in browser history',async()=>{
     let a=await app('Windows',active,[1366,768]);try{return Boolean(new URL(a.page.url()).hash)}finally{await a.close()}
   });
-  await check('unconfigured deployment fails closed: download hidden, no support/payment outbound',async()=>{
+  await check('pinned production bot, unresolved support fail closed, APK download hidden',async()=>{
     let a=await app('Android',active,[390,844]);try{
       await a.page.goto(base+'/app/?unconfigured=1'+fragment({...active,a:'https://untrusted.invalid/bad.apk',b:'untrusted_fixture_bot',s:'https://t.me/untrusted'}));
       await ready(a.page);
       await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();assert.deepEqual(await actions(a.page),[]);
       await setup(a.page);await click(a.page,'s-next');
       assert(!(await $(a.page,'s-main').isVisible()));assert.match(await t(a.page,'s-sub'),/временно недоступно/);
-      await click(a.page,'s-next');await click(a.page,'s-main');assert.deepEqual(await actions(a.page),[]);
-      await nav(a.page,'home');await a.page.getByText('Продлить подписку',{exact:false}).first().click();await click(a.page,'order-next');
-      assert(await $(a.page,'order-next').isDisabled());assert.deepEqual(await actions(a.page),[]);
+      await click(a.page,'s-next');await click(a.page,'s-main');assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=nativekey'));
+      await nav(a.page,'home');await a.page.getByText('Продлить подписку',{exact:false}).first().click();await click(a.page,'order-next');await click(a.page,'order-next');
+      assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=renew1_179'));
+      assert(!(await actions(a.page)).some(x=>String(x.value).includes('untrusted')));
       assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
   });
@@ -321,6 +331,20 @@ async function main(){
       'https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/old/x.apk','javascript:alert(1)'])
       assert.equal(validate(bad),'');
   });
+  await check('legacy native payload never copies raw VMess key',async()=>{
+    const old={...legacy};delete old.devices;
+    let a=await app('Android',old,[360,740]);try{
+      await setup(a.page);await click(a.page,'s-next');await click(a.page,'s-next');await click(a.page,'s-main');
+      assert((await actions(a.page)).some(x=>x.value==='https://t.me/fixture_bot?start=nativekey'));
+      assert.deepEqual(a.errors,[]);
+    }finally{await a.close()}
+  });
+  await check('navigation icon labels and zoom-friendly viewport',()=>withApp('Android',active,[320,568],async(p,errors)=>{
+    const labels=await p.locator('nav button').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label')));
+    assert(labels.length===5&&labels.every(Boolean));
+    const viewport=await p.locator('meta[name=viewport]').getAttribute('content');
+    assert(!viewport.includes('user-scalable=no')&&!viewport.includes('maximum-scale=1'));assert.deepEqual(errors,[]);
+  }));
   console.log('AUDIT_BROWSER_RESULTS passed='+passed+' failed='+failed+' observations='+issues);
   if(failed)process.exitCode=1;
 }
