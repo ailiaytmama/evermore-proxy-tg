@@ -16,9 +16,38 @@ a{background:linear-gradient(120deg,#618af3,#875bee)}[hidden]{display:none}
 <button id="copy" hidden>Скопировать ссылку</button>
 </main>
 <script>
+const HAPP_ORIGINS = ['https://83.141.64.134:9443','https://147.45.40.57'];
+function subscriptionParts(value) {
+  if (typeof value !== 'string') return null;
+  for (const origin of HAPP_ORIGINS) {
+    const prefix=origin+'/sub/';
+    if (value.startsWith(prefix) && /^[a-f0-9]{64}$/.test(value.slice(prefix.length))) {
+      return {origin,token:value.slice(prefix.length)};
+    }
+  }
+  return null;
+}
+function unifiedSubscriptionParts(value) {
+  if(typeof value!=='string') return null;
+  const i=value.indexOf('#');
+  if(i<0) return null;
+  const main=value.slice(0,i), primary=subscriptionParts(main);
+  const match=/^Evermore%20VPN\?providerid=([A-Za-z0-9_-]{1,128})&fallback-url=(.+)$/.exec(value.slice(i+1));
+  if(!primary || !match) return null;
+  let backup;
+  try {backup=decodeURIComponent(match[2])} catch {return null}
+  const other=HAPP_ORIGINS.find(origin=>origin!==primary.origin);
+  if(backup!==other+'/sub/'+primary.token || encodeURIComponent(backup)!==match[2]) return null;
+  return {main,backup,provider:match[1]};
+}
+function getUnifiedSubscription(data,primary,backup) {
+  const part=unifiedSubscriptionParts(data?.sub_unified);
+  return part && part.main===primary && part.backup===backup?data.sub_unified:'';
+}
+function validHappLink(value) {return Boolean(subscriptionParts(value)||unifiedSubscriptionParts(value))}
 const url=location.hash.slice(1);
 history.replaceState(null,'',location.pathname);
-if(/^https:\/\/(?:83\.141\.64\.134:9443|147\.45\.40\.57)\/sub\/[a-f0-9]{64}$/.test(url)){
+if(validHappLink(url)){
   const launch=document.querySelector('#launch'), copy=document.querySelector('#copy'), info=document.querySelector('#info');
   launch.href='happ://add/'+url;
   launch.hidden=copy.hidden=false;
