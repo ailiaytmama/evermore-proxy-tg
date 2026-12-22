@@ -159,6 +159,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 .subscription-copy span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .subscription-copy svg{width:23px;height:23px;flex:none}
 .subscription-copy:disabled{opacity:.6;cursor:default}
+.subscription-copy[hidden],.subscription-label[hidden]{display:none}
 .subscription-label{font-size:14px;color:var(--dim);margin:7px 4px 8px;text-align:left;font-weight:550}
 #v-key .subscription-copy{margin-bottom:6px}
 #terms b{color:var(--blue)}
@@ -226,14 +227,14 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <div class="card">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
     <h2>Подписка HAPP</h2>
-    <p>Две ссылки на одну подписку. Не передавайте их другим людям.</p>
+    <p id="subscription-intro">Две ссылки на одну подписку. Не передавайте их другим людям.</p>
   </div>
-  <p class="subscription-label">Основной ключ</p>
+  <p class="subscription-label" id="primary-label">Основной ключ</p>
   <button class="subscription-copy" id="happ-copy" aria-label="Скопировать основной ключ" onclick="copySubscription()" disabled>
     <span id="preview">Загрузка…</span>
     <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>
   </button>
-  <p class="subscription-label">Резервный ключ</p>
+  <p class="subscription-label" id="backup-label">Резервный ключ</p>
   <button class="subscription-copy" id="happ-backup-copy" aria-label="Скопировать резервный ключ" onclick="copyBackupSubscription()" disabled>
     <span id="backup-preview">Загрузка…</span>
     <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>
@@ -498,12 +499,36 @@ function getAlternateSubscription(data,url) {
   if (!Object.prototype.hasOwnProperty.call(data,'sub_alt')) return expected;
   return data.sub_alt===expected ? expected : '';
 }
-let subscription = '', alternateSubscription='';
+function unifiedSubscriptionParts(value) {
+  if(typeof value!=='string') return null;
+  const i=value.indexOf('#');
+  if(i<0) return null;
+  const main=value.slice(0,i), primary=subscriptionParts(main);
+  const match=/^Evermore%20VPN\?providerid=([A-Za-z0-9_-]{1,128})&fallback-url=(.+)$/.exec(value.slice(i+1));
+  if(!primary || !match) return null;
+  let backup;
+  try {backup=decodeURIComponent(match[2])} catch {return null}
+  const other=HAPP_ORIGINS.find(origin=>origin!==primary.origin);
+  if(backup!==other+'/sub/'+primary.token || encodeURIComponent(backup)!==match[2]) return null;
+  return {main,backup,provider:match[1]};
+}
+function getUnifiedSubscription(data,primary,backup) {
+  const part=unifiedSubscriptionParts(data?.sub_unified);
+  return part && part.main===primary && part.backup===backup?data.sub_unified:'';
+}
+function validHappLink(value) {return Boolean(subscriptionParts(value)||unifiedSubscriptionParts(value))}
+let subscription = '', alternateSubscription='', unifiedSubscription='';
 function shortSubscriptionPreview(url) {
   const part=subscriptionParts(url);
   return part?part.origin+'/sub/'+part.token.slice(0,12)+'…':'Ссылка недоступна';
 }
-function renderSubscriptionLinks(primary,backup) {
+function renderSubscriptionLinks(primary,backup,unified='') {
+  const combined=unifiedSubscriptionParts(unified);
+  const automatic=Boolean(combined && combined.main===primary && combined.backup===backup);
+  $('primary-label').textContent=automatic?'Ключ подписки':'Основной ключ';
+  $('backup-label').hidden=$('happ-backup-copy').hidden=automatic;
+  $('subscription-intro').textContent=automatic?'Одна подписка с автоматическим резервным адресом. Не передавайте ссылку другим людям.':'Две ссылки на одну подписку. Не передавайте их другим людям.';
+  $('happ-help').textContent=automatic?'Резервный адрес уже встроен. Если HAPP не открылся, скопируйте ссылку и нажмите «+» → «Из буфера обмена» в HAPP.':'Если основной ключ не работает, скопируйте резервный и в HAPP нажмите «+» → «Из буфера обмена». Разрешите передачу HWID для привязки устройства.';
   $('preview').textContent=shortSubscriptionPreview(primary);
   $('backup-preview').textContent=shortSubscriptionPreview(backup);
   $('import').disabled=$('happ-copy').disabled=!subscriptionParts(primary);
@@ -513,7 +538,8 @@ function renderSubscriptionLinks(primary,backup) {
 const readySubscription = getSubscription(D).catch(()=> '').then(url=>{
   subscription=url;
   alternateSubscription=getAlternateSubscription(D,url);
-  renderSubscriptionLinks(subscription,alternateSubscription);
+  unifiedSubscription=getUnifiedSubscription(D,subscription,alternateSubscription);
+  renderSubscriptionLinks(subscription,alternateSubscription,unifiedSubscription);
   return url;
 });
 function showBackup(back=()=>connect(false),remote=false,native=false) {
@@ -620,7 +646,7 @@ function showReceipt(){
 }
 function copySubscription() {
   const copy = url => url ? writeValue(url,'Ссылка подписки скопирована') : toast('Запросите ссылку у бота через /happ');
-  return subscription ? copy(subscription) : readySubscription.then(copy);
+  return subscription ? copy(unifiedSubscription||subscription) : readySubscription.then(()=>copy(unifiedSubscription||subscription));
 }
 function copyBackupSubscription() {
   if (!subscriptionParts(alternateSubscription)) return toast('Запросите свежую ссылку у бота через /happ');
@@ -649,13 +675,13 @@ const ICON = {
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:60px;height:60px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
 };
 function openHappSubscription(url){
-  if(!subscriptionParts(url)) return toast('Запросите ссылку через /happ');
+  if(!validHappLink(url)) return toast('Запросите ссылку через /happ');
   // Telegram accepts HTTPS. Keep the personal URL out of the web server request.
   const page=new URL('happ.html',location.href);
   page.hash=url;
   openExternal(page.href);
 }
-function addHapp(){return openHappSubscription(subscription)}
+function addHapp(){return openHappSubscription(unifiedSubscription||subscription)}
 function addBackupHapp(){return openHappSubscription(alternateSubscription)}
 const stores={
   Android:['Google Play','https://play.google.com/store/apps/details?id=com.happproxy'],
@@ -716,9 +742,10 @@ function remoteInstall(os,native,name,url){
   }[os];
   function keyStep(){
     const hint=native?'Вставьте ключ в разделе «Ссылка» приложения Evermore VPN.':'На другом устройстве в HAPP нажмите «+» → «Из буфера обмена».';
-    screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint+' Если не получилось подключиться, нажмите «Ошибка?».',[
+    const advice=unifiedSubscription?(native?' Если не получилось подключиться, напишите в поддержку.':' Резервный адрес уже встроен. Если не получилось, напишите в поддержку.'):' Если не получилось подключиться, нажмите «Ошибка?».';
+    screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint+advice,[
       [native?(D.devices?'Получить ключ в боте':'Скопировать ключ'):'Скопировать ссылку',native?copyAndroidKey:copySubscription],
-      ['Готово',()=>done(native)],['Ошибка?',()=>showBackup(keyStep,true,native),'danger']],[],'key');
+      ['Готово',()=>done(native)],unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(keyStep,true,native),'danger']],[],'key');
   }
   if(!url) return screenStep(1,name,'Откройте бота через /start, чтобы получить свежую ссылку на установку.',[
     ['Уже установлено',keyStep],['Назад',otherDevice]]);
@@ -749,9 +776,9 @@ function install(os,remote,native){
     [name+' установлен →',()=>connect(native)]],extra);
 }
 function connect(native){
-  screenStep(1,native?'Ключ Evermore':'Добавьте подписку',native?'Получите ключ и вставьте его в разделе «Ссылка» приложения Evermore VPN.':'Нажмите «Добавить в HAPP» и разрешите открытие приложения и передачу HWID. Если подписка не добавляется, нажмите «Ошибка?».',[
+  screenStep(1,native?'Ключ Evermore':'Добавьте подписку',native?'Получите ключ и вставьте его в разделе «Ссылка» приложения Evermore VPN.':('Нажмите «Добавить в HAPP» и разрешите открытие приложения и передачу HWID. '+(unifiedSubscription?'Резервный адрес уже встроен. Если не получилось, напишите в поддержку.':'Если подписка не добавляется, нажмите «Ошибка?».')),[
     [native?'Получить ключ':'Добавить в HAPP',native?copyAndroidKey:addHapp],
-    ['Готово',()=>done(native)],native?null:['Ошибка?',()=>showBackup(),'danger']],[],'key');
+    ['Готово',()=>done(native)],native?null:unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(),'danger']],[],'key');
 }
 function done(native){
   screenStep(2,'Готово!',native?'Нажмите кнопку подключения в Evermore VPN.':'В HAPP откройте профиль Evermore VPN, выберите сервер и нажмите кнопку подключения.',[['На главную',()=>go('home')],['Поддержка',support]],[],'ok');

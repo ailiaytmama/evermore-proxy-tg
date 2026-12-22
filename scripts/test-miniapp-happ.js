@@ -9,7 +9,7 @@ const launcher=fs.readFileSync('docs/app/happ.html','utf8');
 const start=app.indexOf('const HAPP_ORIGINS');
 const end=app.indexOf("let subscription = '', alternateSubscription");
 assert(start>=0&&end>start,'subscription helpers');
-const helpers=new Function('crypto',app.slice(start,end)+'\nreturn {subscriptionParts,getSubscription,getAlternateSubscription}')(webcrypto);
+const helpers=new Function('crypto',app.slice(start,end)+'\nreturn {subscriptionParts,getSubscription,getAlternateSubscription,unifiedSubscriptionParts,getUnifiedSubscription,validHappLink}')(webcrypto);
 
 async function main(){
   const uuid='01234567-89ab-4cde-8f01-23456789abcd';
@@ -18,6 +18,16 @@ async function main(){
   const se='https://83.141.64.134:9443/sub/'+token;
   const de='https://147.45.40.57/sub/'+token;
   const http='http://83.141.64.134:8880/sub/'+token;
+  const combined=de+'#Evermore%20VPN?providerid=fixture-provider&fallback-url='+encodeURIComponent(se);
+  const badCombined=de+'#Evermore%20VPN?providerid=fixture-provider&fallback-url='+encodeURIComponent('https://example.org/sub/'+token);
+  const wrongToken=de+'#Evermore%20VPN?providerid=fixture-provider&fallback-url='+encodeURIComponent(se.slice(0,-64)+'0'.repeat(64));
+  assert.deepEqual(helpers.unifiedSubscriptionParts(combined),{main:de,backup:se,provider:'fixture-provider'});
+  assert.equal(helpers.getUnifiedSubscription({sub_unified:combined},de,se),combined);
+  assert.equal(helpers.getUnifiedSubscription({sub_unified:combined},se,de),'');
+  assert.equal(helpers.getUnifiedSubscription({sub_unified:badCombined},de,se),'');
+  assert.equal(helpers.getUnifiedSubscription({sub_unified:wrongToken},de,se),'');
+  const wrapper=new URL('https://example.org/app/happ.html');wrapper.hash=combined;
+  assert.equal(wrapper.hash.slice(1),combined);
   const cases=[
     [{l,sub:de,sub_alt:se},de,se],
     [{l,sub:se},se,de],
@@ -39,7 +49,7 @@ async function main(){
   }
 
   const script=launcher.slice(launcher.indexOf('<script>')+8,launcher.indexOf('</script>'));
-  for(const [url,allowed] of [[de,true],[se,true],[http,false],
+  for(const [url,allowed] of [[de,true],[se,true],[combined,true],[badCombined,false],[wrongToken,false],[http,false],
     ['https://example.org/sub/'+token,false],[de+'?x=1',false],[de.slice(0,-1),false]]){
     const launch={hidden:true,clicked:false,click(){this.clicked=true}};
     const nodes={launch,copy:{hidden:true},info:{}};
@@ -56,13 +66,13 @@ async function main(){
   assert.match(app,/\.subscription-copy span\{[^}]*text-overflow:ellipsis/);
   assert.match(app,/\.subscription-copy svg\{[^}]*flex:none/);
   function node(){return {style:{},children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},setAttribute(){},querySelector(){return {cloneNode:()=>node()}}}}
-  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy','happ-backup-copy','preview','backup-preview','import','happ-help'].map(id=>[id,node()]));
+  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy','happ-backup-copy','preview','backup-preview','import','happ-help','primary-label','backup-label','subscription-intro'].map(id=>[id,node()]));
   const stages=app.slice(app.indexOf('function screenStep('),app.indexOf('function confetti('));
   const backup=app.slice(app.indexOf('function showBackup('),app.indexOf("document.querySelectorAll('.contact')"));
   const copyBackup=app.slice(app.indexOf('function copyBackupSubscription('),app.indexOf('function copyAndroidKey('));
   const profile=app.slice(app.indexOf('function shortSubscriptionPreview('),app.indexOf('const readySubscription ='));
   const events=[],copied=[];
-  const context={...helpers,subscription:de,alternateSubscription:se,readySubscription:Promise.resolve(de),
+  const context={...helpers,subscription:de,alternateSubscription:se,unifiedSubscription:'',readySubscription:Promise.resolve(de),
     HAPP_ORIGINS:['https://83.141.64.134:9443','https://147.45.40.57'],
     $:id=>elements[id],document:{querySelectorAll:()=>[],createElement:node},
     ICON:{key:'key',dl:'dl',ok:'ok'},go:v=>events.push(v),support:()=>events.push('support'),
@@ -148,6 +158,34 @@ async function main(){
   assert.equal(elements['s-next'].textContent,'Готово');
   elements['s-next'].onclick();
   assert.equal(elements['s-title'].textContent,'Готово!');
+  context.unifiedSubscription=combined;
+  context.renderSubscriptionLinks(de,se,combined);
+  assert.equal(elements['happ-backup-copy'].hidden,true);
+  assert.equal(elements['backup-label'].hidden,true);
+  assert.equal(elements['primary-label'].textContent,'Ключ подписки');
+  context.connect(false);
+  assert.equal(elements['s-third'].textContent,'Поддержка');
+  assert.equal(elements['s-third'].className,'btn ghost');
+  for(const [index,os] of ['Android','iOS','Windows','Другие'].entries()){
+    context.otherDevice();
+    elements.options.children[index].onclick();
+    if(os==='Android') elements['s-main'].onclick();
+    elements['s-next'].onclick();
+    assert.equal(elements['s-third'].textContent,'Поддержка');
+    assert.equal(elements['s-third'].className,'btn ghost');
+  }
+  const copyMain=app.slice(app.indexOf('function copySubscription('),app.indexOf('function copyBackupSubscription('));
+  const openFns=app.slice(app.indexOf('function openHappSubscription('),app.indexOf('const stores='));
+  context.URL=URL;context.location={href:'https://example.org/app/'};
+  const launches=[];context.openExternal=url=>launches.push(url);
+  vm.runInContext(copyMain+'\n'+openFns,context);
+  context.copySubscription();
+  assert.equal(copied.at(-1).value,combined);
+  context.addHapp();
+  assert.equal(new URL(launches.at(-1)).hash.slice(1),combined);
+  context.renderSubscriptionLinks(de,se,badCombined);
+  assert.equal(elements['happ-backup-copy'].hidden,false);
+  context.unifiedSubscription='';
   context.alternateSubscription='';
   await context.showBackup();
   assert.equal(elements['s-title'].textContent,'Ссылка недоступна');
