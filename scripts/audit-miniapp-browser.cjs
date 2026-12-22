@@ -11,13 +11,20 @@ const token=createHash('sha256').update('evermore-happ-v1:'+uuid).digest('hex');
 const se='https://83.141.64.134:9443/sub/'+token;
 const de='https://147.45.40.57/sub/'+token;
 const unified=de+'#Evermore%20VPN?providerid=synthetic-fixture&fallback-url='+encodeURIComponent(se);
-const apk='https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/fixture/app.apk';
+const apk='https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/vpn-v99.0.0/fixture.apk';
 const support='https://t.me/fixture_support';
 const active={n:'Synthetic test',e:Math.floor(Date.now()/1000)+86400*30,
   l:'vmess://'+uuid+'@83.141.64.134:80?type=ws',sub:de,sub_alt:se,sub_unified:unified,
   a:apk,b:'fixture_bot',s:support,p:179,plans:[179,449],checkout:true,
   devices:{sales:true,used:1,ends:[]},ref:{token:'A'.repeat(22),total:2,paid:1}};
 const legacy={...active};delete legacy.sub_unified;
+// Use fixture constants only in the isolated local server, never in the
+// candidate HTML on disk. Deployment defaults remain blank and fail closed.
+const unconfiguredHtml=files['index.html'];
+const pinMarker="const TRUSTED_DESTINATIONS = Object.freeze({bot:'',support:'',apk:''});";
+assert(unconfiguredHtml.toString().includes(pinMarker));
+files['index.html']=Buffer.from(unconfiguredHtml.toString().replace(pinMarker,
+  'const TRUSTED_DESTINATIONS = Object.freeze('+JSON.stringify({bot:'fixture_bot',support:'fixture_support',apk})+');'));
 const ua={
   Android:'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36',
   iOS:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
@@ -26,9 +33,10 @@ const ua={
 };
 const osPlatform={Android:'android',iOS:'ios',Windows:'tdesktop',Other:'tdesktop'};
 const server=http.createServer((req,res)=>{
-  let p=new URL(req.url,'http://127.0.0.1').pathname;
+  const parsed=new URL(req.url,'http://127.0.0.1');
+  let p=parsed.pathname;
   if(p==='/app/'||p==='/app')p='/app/index.html';
-  const file=files[p.split('/').pop()];
+  const file=parsed.searchParams.has('unconfigured')&&p==='/app/index.html'?unconfiguredHtml:files[p.split('/').pop()];
   if(p.startsWith('/app/')&&file){res.setHeader('content-type','text/html; charset=utf-8');res.end(file)}
   else{res.statusCode=404;res.end('fixture')}
 });
@@ -261,25 +269,26 @@ async function main(){
     }
   }
   // Security/UX observations: expected checks are deliberately separate from pass count.
-  await issue('unsigned fragment accepts arbitrary support and APK targets',async()=>{
+  await check('forged fragment support and APK targets ignored',async()=>{
     let a=await app('Android',{...active,a:'https://untrusted.invalid/fake.apk',s:'https://t.me/untrusted_fixture'},[390,844]);
     try{await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();const supp=(await lastAction(a.page)).value;
       await setup(a.page);await click(a.page,'s-next');await click(a.page,'s-main');
-      return supp==='https://t.me/untrusted_fixture'&&(await lastAction(a.page)).value==='https://untrusted.invalid/fake.apk';
+      assert.equal(supp,support);assert.equal((await lastAction(a.page)).value,apk);assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
   });
-  await issue('unsigned fragment can point checkout to another syntactically valid bot',async()=>{
+  await check('forged payment bot replaced by verified fixture bot',async()=>{
     let a=await app('Android',{...active,b:'untrusted_fixture_bot'},[390,844]);
     try{await a.page.getByText('Продлить подписку',{exact:false}).first().click();await click(a.page,'order-next');await click(a.page,'order-next');
-      return (await actions(a.page)).some(x=>x.value==='https://t.me/untrusted_fixture_bot?start=renew1_179');
+      assert((await actions(a.page)).some(x=>x.value==='https://t.me/fixture_bot?start=renew1_179'));
+      assert(!(await actions(a.page)).some(x=>String(x.value).includes('untrusted_fixture')));assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
   });
   await issue('expired cached payload displays importable subscription (backend must enforce expiry)',async()=>{
     let a=await app('Android',{...active,e:Math.floor(Date.now()/1000)-60},[390,844]);
     try{await nav(a.page,'key');return !(await $(a.page,'import').isDisabled())}finally{await a.close()}
   });
-  await issue('valid JSON null fragment causes frontend exception',async()=>{
-    let a=await app('Android',null,[390,844]);try{return a.errors.length>0}finally{await a.close()}
+  await check('valid JSON null normalized to disabled subscription',async()=>{
+    let a=await app('Android',null,[390,844]);try{await nav(a.page,'key');assert(await $(a.page,'import').isDisabled());assert.deepEqual(a.errors,[])}finally{await a.close()}
   });
   await issue('unified mode hides manual fallback and shows no error retry',async()=>{
     let a=await app('Windows',active,[1366,768]);try{await ready(a.page);await nav(a.page,'key');const hidden=!(await $(a.page,'happ-backup-copy').isVisible());
@@ -288,6 +297,29 @@ async function main(){
   });
   await issue('launcher URL fragment scrubbed but main app bearer fragment remains in browser history',async()=>{
     let a=await app('Windows',active,[1366,768]);try{return Boolean(new URL(a.page.url()).hash)}finally{await a.close()}
+  });
+  await check('unconfigured deployment fails closed: download hidden, no support/payment outbound',async()=>{
+    let a=await app('Android',active,[390,844]);try{
+      await a.page.goto(base+'/app/?unconfigured=1'+fragment({...active,a:'https://untrusted.invalid/bad.apk',b:'untrusted_fixture_bot',s:'https://t.me/untrusted'}));
+      await ready(a.page);
+      await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();assert.deepEqual(await actions(a.page),[]);
+      await setup(a.page);await click(a.page,'s-next');
+      assert(!(await $(a.page,'s-main').isVisible()));assert.match(await t(a.page,'s-sub'),/временно недоступно/);
+      await click(a.page,'s-next');await click(a.page,'s-main');assert.deepEqual(await actions(a.page),[]);
+      await nav(a.page,'home');await a.page.getByText('Продлить подписку',{exact:false}).first().click();await click(a.page,'order-next');
+      assert(await $(a.page,'order-next').isDisabled());assert.deepEqual(await actions(a.page),[]);
+      assert.deepEqual(a.errors,[]);
+    }finally{await a.close()}
+  });
+  await check('APK constant validator refuses untrusted origins, old or arbitrary asset path',async()=>{
+    const src=unconfiguredHtml.toString();
+    const start=src.indexOf('function pinnedApk('),end=src.indexOf('if (!D ||',start);
+    const validate=new Function(src.slice(start,end)+';return pinnedApk')();
+    assert.equal(validate(apk),apk);
+    for(const bad of ['https://untrusted.invalid/x.apk','https://github.com/other/repo/releases/download/vpn-v99/x.apk',
+      'https://github.com/ailiaytmama/evermore-proxy-tg/releases','https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/vpn-v99/x.apk?x=1',
+      'https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/old/x.apk','javascript:alert(1)'])
+      assert.equal(validate(bad),'');
   });
   console.log('AUDIT_BROWSER_RESULTS passed='+passed+' failed='+failed+' observations='+issues);
   if(failed)process.exitCode=1;
