@@ -12,7 +12,7 @@ const envelope=value=>'v2-'+Buffer.from(value,'ascii').toString('base64url');
 const start=app.indexOf('const HAPP_ORIGINS');
 const end=app.indexOf("let subscription = '', alternateSubscription");
 assert(start>=0&&end>start,'subscription helpers');
-const helpers=new Function('crypto',app.slice(start,end)+'\nreturn {subscriptionParts,getSubscription,getAlternateSubscription,unifiedSubscriptionParts,getUnifiedSubscription,validHappLink}')(webcrypto);
+const helpers=new Function('crypto',app.slice(start,end)+'\nreturn {subscriptionParts,getSubscription,getAlternateSubscription,unifiedSubscriptionParts,getUnifiedSubscription,validHappLink,subscriptionExpired,EXPIRED_SUBSCRIPTION,INACTIVE_SUBSCRIPTION}')(webcrypto);
 
 async function main(){
   const uuid='01234567-89ab-4cde-8f01-23456789abcd';
@@ -40,6 +40,7 @@ async function main(){
     [{l,sub:de,sub_alt:se.slice(0,-64)+'0'.repeat(64)},de,''],
     [{l,sub:de,sub_alt:http},de,''],
     [{l,sub:''},'',''],
+    [{l,sub:de,sub_alt:se,e:0},'',''],
     [{l,sub:'https://example.org/sub/'+token},'',''],
     [{l,sub:'https://147.45.40.57.example.org/sub/'+token},'',''],
     [{l,sub:de+'?track=1'},'',''],
@@ -76,7 +77,7 @@ async function main(){
   assert.match(app,/\.subscription-copy span\{[^}]*text-overflow:ellipsis/);
   assert.match(app,/\.subscription-copy svg\{[^}]*flex:none/);
   function node(){return {style:{},children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},setAttribute(){},querySelector(){return {cloneNode:()=>node()}}}}
-  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy','happ-backup-copy','preview','backup-preview','import','happ-help','primary-label','backup-label','subscription-intro'].map(id=>[id,node()]));
+  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy','happ-backup-copy','preview','backup-preview','import','happ-help','primary-label','backup-label','subscription-intro','happ-recovery'].map(id=>[id,node()]));
   const stages=app.slice(app.indexOf('function screenStep('),app.indexOf('function confetti('));
   const backup=app.slice(app.indexOf('function showBackup('),app.indexOf("document.querySelectorAll('.contact')"));
   const copyBackup=app.slice(app.indexOf('function copyBackupSubscription('),app.indexOf('function copyAndroidKey('));
@@ -171,18 +172,19 @@ async function main(){
   context.unifiedSubscription=combined;
   context.renderSubscriptionLinks(de,se,combined);
   assert.equal(elements['happ-backup-copy'].hidden,true);
+  assert.equal(elements['happ-recovery'].hidden,false);
   assert.equal(elements['backup-label'].hidden,true);
   assert.equal(elements['primary-label'].textContent,'Ключ подписки');
   context.connect(false);
-  assert.equal(elements['s-third'].textContent,'Поддержка');
-  assert.equal(elements['s-third'].className,'btn ghost');
+  assert.equal(elements['s-third'].textContent,'Ошибка?');
+  assert.equal(elements['s-third'].className,'btn danger');
   for(const [index,os] of ['Android','iOS','Windows','Другие'].entries()){
     context.otherDevice();
     elements.options.children[index].onclick();
     if(os==='Android') elements['s-main'].onclick();
     elements['s-next'].onclick();
-    assert.equal(elements['s-third'].textContent,'Поддержка');
-    assert.equal(elements['s-third'].className,'btn ghost');
+    assert.equal(elements['s-third'].textContent,'Ошибка?');
+    assert.equal(elements['s-third'].className,'btn danger');
   }
   const copyMain=app.slice(app.indexOf('function copySubscription('),app.indexOf('function copyBackupSubscription('));
   const openFns=app.slice(app.indexOf('function openHappSubscription('),app.indexOf('const stores='));
