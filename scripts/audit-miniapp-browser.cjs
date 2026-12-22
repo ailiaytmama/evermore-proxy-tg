@@ -1,0 +1,295 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const http=require('node:http');
+const {createHash}=require('node:crypto');
+const {chromium}=require('playwright-core');
+
+const files=Object.fromEntries(['index.html','happ.html','happ-v2.html'].map(p=>[p,fs.readFileSync('docs/app/'+p)]));
+const uuid='01234567-89ab-4cde-8f01-23456789abcd';
+const token=createHash('sha256').update('evermore-happ-v1:'+uuid).digest('hex');
+const se='https://83.141.64.134:9443/sub/'+token;
+const de='https://147.45.40.57/sub/'+token;
+const unified=de+'#Evermore%20VPN?providerid=synthetic-fixture&fallback-url='+encodeURIComponent(se);
+const apk='https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/fixture/app.apk';
+const support='https://t.me/fixture_support';
+const active={n:'Synthetic test',e:Math.floor(Date.now()/1000)+86400*30,
+  l:'vmess://'+uuid+'@83.141.64.134:80?type=ws',sub:de,sub_alt:se,sub_unified:unified,
+  a:apk,b:'fixture_bot',s:support,p:179,plans:[179,449],checkout:true,
+  devices:{sales:true,used:1,ends:[]},ref:{token:'A'.repeat(22),total:2,paid:1}};
+const legacy={...active};delete legacy.sub_unified;
+const ua={
+  Android:'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Mobile Safari/537.36',
+  iOS:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1',
+  Windows:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
+  Other:'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
+};
+const osPlatform={Android:'android',iOS:'ios',Windows:'tdesktop',Other:'tdesktop'};
+const server=http.createServer((req,res)=>{
+  let p=new URL(req.url,'http://127.0.0.1').pathname;
+  if(p==='/app/'||p==='/app')p='/app/index.html';
+  const file=files[p.split('/').pop()];
+  if(p.startsWith('/app/')&&file){res.setHeader('content-type','text/html; charset=utf-8');res.end(file)}
+  else{res.statusCode=404;res.end('fixture')}
+});
+let passed=0,failed=0,issues=0,browser,base;
+const check=async(name,fn)=>{
+  try{await fn();passed++;console.log('PASS '+name)}
+  catch(e){failed++;console.log('FAIL '+name+' '+String(e.message).split('\n')[0])}
+};
+const issue=async(name,fn)=>{
+  try{if(await fn()){issues++;console.log('ISSUE '+name)}else console.log('NOT_REPRODUCED '+name)}
+  catch(e){console.log('ISSUE_CHECK_FAILED '+name+' '+String(e.message).split('\n')[0])}
+};
+const fragment=data=>'#d='+Buffer.from(JSON.stringify(data),'utf8').toString('base64url');
+const envelope=value=>'v2-'+Buffer.from(value,'ascii').toString('base64url');
+
+async function app(os='Windows',data=active,view=[390,844],dark=false,telegram=true){
+  const ctx=await browser.newContext({viewport:{width:view[0],height:view[1]},userAgent:ua[os],
+    reducedMotion:'reduce',colorScheme:dark?'dark':'light',permissions:['clipboard-read','clipboard-write']});
+  await ctx.route('**/*',route=>{
+    const url=route.request().url();
+    if(url.startsWith(base))return route.continue();
+    if(url.startsWith('https://telegram.org/js/telegram-web-app.js'))
+      return route.fulfill({contentType:'application/javascript',body:'/* isolated Telegram SDK fixture */'});
+    return route.abort();
+  });
+  const errors=[];
+  await ctx.addInitScript(({platform,dark,telegram})=>{
+    window.__actions=[];
+    const send=(kind,value)=>window.__actions.push({kind,value});
+    window.open=(url)=>{send('browser',url);return null};
+    if(telegram)window.Telegram={WebApp:{
+      platform,colorScheme:dark?'dark':'light',ready(){},expand(){},close(){send('close','')},
+      openLink(url){send('link',url)},openTelegramLink(url){send('telegram',url)},
+      setHeaderColor(){},setBackgroundColor(){},HapticFeedback:{impactOccurred(){},notificationOccurred(){}}
+    }};
+    const click=HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click=function(){
+      if(this.href.startsWith('happ:')){send('scheme',this.href);return}
+      return click.call(this);
+    };
+  },{platform:osPlatform[os],dark,telegram});
+  const page=await ctx.newPage();
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.goto(base+'/app/'+fragment(data));
+  await page.waitForTimeout(70);
+  return {ctx,page,errors,close:()=>ctx.close()};
+}
+async function withApp(os,data,viewport,fn,dark=false,telegram=true){
+  const a=await app(os,data,viewport,dark,telegram);
+  try{await fn(a.page,a.errors)}finally{await a.close()}
+}
+const $=(p,id)=>p.locator('#'+id);
+const click=(p,id)=>$(p,id).click({timeout:3000});
+const nav=(p,name)=>p.locator('nav [data-v="'+name+'"]').click({timeout:3000});
+const t=(p,id)=>$(p,id).innerText();
+const actions=p=>p.evaluate(()=>window.__actions);
+const lastAction=async p=>(await actions(p)).at(-1);
+async function copy(p,id,expected){
+  await click(p,id);
+  await p.waitForTimeout(50);
+  assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),expected);
+}
+async function ready(p){await p.waitForFunction(()=>!document.getElementById('happ-copy').disabled,{},{timeout:3000})}
+async function layout(p,id){
+  const m=await $(p,id).evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+  assert(m.scroll<=m.width+1,'horizontal overflow '+m.scroll+' vs '+m.width);
+}
+async function launch(p,expected){
+  await click(p,'import');
+  const a=await lastAction(p);
+  assert(a.value.startsWith(base+'/app/happ-v2.html#v2-'),'wrong launch page');
+  const u=new URL(a.value);
+  assert.equal(u.search,'');
+  assert.equal(u.hash.slice(1),envelope(expected));
+  assert.equal(Buffer.from(u.hash.slice(4),'base64url').toString('ascii'),expected);
+}
+async function bootKey(os,data,viewport,dark=false){
+  await withApp(os,data,viewport,async(p,errors)=>{
+    await ready(p);await nav(p,'key');
+    assert.equal(await t(p,'primary-label'),data.sub_unified?'Ключ подписки':'Основной ключ');
+  },dark);
+}
+async function setup(p){await ready(p);await nav(p,'setup');await click(p,'s-main')}
+async function remote(p,idx,native=false){
+  await ready(p);await nav(p,'setup');await click(p,'s-next');
+  await p.locator('#options').getByRole('button').nth(idx).click();
+  if(idx===0)await click(p,native?'s-next':'s-main');
+  await click(p,'s-next');
+}
+async function main(){
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  base='http://127.0.0.1:'+server.address().port;
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+  for(const [os,v,dark] of [['Android',[360,740],false],['iOS',[390,844],true],['Windows',[1366,768],false],['Other',[320,568],true]]){
+    await check('unified profile '+os+' '+v.join('x'),()=>withApp(os,active,v,async(p,errors)=>{
+      await ready(p);await nav(p,'key');await layout(p,'v-key');
+      assert.equal(await t(p,'primary-label'),'Ключ подписки');
+      assert.equal(await $(p,'happ-backup-copy').isVisible(),false);
+      assert((await t(p,'preview')).includes(token.slice(0,12)+'…'));
+      assert(!(await t(p,'preview')).includes(token));
+      await copy(p,'happ-copy',unified);await launch(p,unified);
+      assert.deepEqual(errors,[]);
+    },dark));
+  }
+  await check('legacy manual fallback on key page',()=>withApp('Android',legacy,[360,740],async(p,errors)=>{
+    await ready(p);await nav(p,'key');await layout(p,'v-key');
+    assert(await $(p,'happ-backup-copy').isVisible());
+    await copy(p,'happ-copy',de);await copy(p,'happ-backup-copy',se);await launch(p,de);
+    assert.deepEqual(errors,[]);
+  }));
+  for(const os of ['Android','iOS','Windows','Other']){
+    await check('local HAPP setup '+os,()=>withApp(os,active,[390,844],async(p,errors)=>{
+      await setup(p);
+      if(os==='Android')await click(p,'s-main');
+      await layout(p,'v-setup');
+      await click(p,'s-main');
+      assert((await lastAction(p)).value.startsWith('https://'));
+      if(os==='Windows'){
+        await p.locator('#options').getByText('Windows ARM64').click();
+        assert.match((await lastAction(p)).value,/setup-Happ\.arm64\.exe$/);
+      }
+      if(os==='iOS'){
+        await p.locator('#options').getByText('App Store · Другие регионы').click();
+        assert.match((await lastAction(p)).value,/apps\.apple\.com\/us\//);
+      }
+      await click(p,'s-next');
+      assert.equal(await t(p,'s-main'),'Добавить в HAPP');
+      assert.equal(await t(p,'s-third'),'Поддержка');
+      await click(p,'s-main');
+      assert.equal(new URL((await lastAction(p)).value).hash.slice(1),envelope(unified));
+      await click(p,'s-next');
+      assert.equal(await t(p,'s-title'),'Готово!');
+      assert.deepEqual(errors,[]);
+    }));
+  }
+  await check('native Android local keeps bot nativekey',()=>withApp('Android',active,[360,740],async(p,errors)=>{
+    await setup(p);await click(p,'s-next');await click(p,'s-main');
+    assert.equal((await lastAction(p)).value,apk);
+    await click(p,'s-next');await click(p,'s-main');
+    assert((await actions(p)).some(x=>x.value==='https://t.me/fixture_bot?start=nativekey'));
+    assert.equal(await $(p,'s-third').isVisible(),false);
+    assert.deepEqual(errors,[]);
+  }));
+  for(const [idx,os] of ['Android','iOS','Windows','Other'].entries()){
+    await check('remote '+os+' HAPP unified copy',()=>withApp('Windows',active,[1366,768],async(p,errors)=>{
+      await remote(p,idx);
+      assert.equal(await t(p,'s-main'),'Скопировать ссылку');
+      await copy(p,'s-main',unified);
+      assert.equal(await t(p,'s-third'),'Поддержка');
+      await click(p,'s-next');assert.equal(await t(p,'s-title'),'Готово!');
+      assert.deepEqual(errors,[]);
+    }));
+    await check('remote '+os+' HAPP legacy backup copy',()=>withApp('Android',legacy,[320,568],async(p,errors)=>{
+      await remote(p,idx);await layout(p,'v-setup');
+      await copy(p,'s-main',de);await click(p,'s-third');
+      assert.equal(await t(p,'s-title'),'Резервная ссылка');
+      await copy(p,'s-main',se);await click(p,'s-next');
+      assert.equal(await t(p,'s-title'),'Готово!');
+      assert.deepEqual(errors,[]);
+    }));
+  }
+  await check('remote Android native key uses bot route',()=>withApp('Windows',active,[1366,768],async(p,errors)=>{
+    await remote(p,0,true);await click(p,'s-main');
+    assert((await actions(p)).some(x=>x.value==='https://t.me/fixture_bot?start=nativekey'));
+    assert.deepEqual(errors,[]);
+  }));
+  await check('legacy local manual backup and return',()=>withApp('Windows',legacy,[1366,768],async(p,errors)=>{
+    await setup(p);await click(p,'s-next');await click(p,'s-third');
+    assert.equal(await t(p,'s-title'),'Резервная ссылка');
+    await click(p,'s-main');
+    assert.equal(new URL((await lastAction(p)).value).hash.slice(1),envelope(se));
+    await click(p,'s-next');assert.equal(await t(p,'s-title'),'Добавьте подписку');
+    assert.deepEqual(errors,[]);
+  }));
+  await check('stale HTTP key upgraded to HTTPS + backup',()=>withApp('Android',{...legacy,sub:'http://83.141.64.134:8880/sub/'+token,sub_alt:de},[390,844],async(p,errors)=>{
+    await ready(p);await nav(p,'key');await copy(p,'happ-copy',se);await copy(p,'happ-backup-copy',de);
+    assert.deepEqual(errors,[]);
+  }));
+  const withoutSub={...legacy};delete withoutSub.sub;delete withoutSub.sub_alt;
+  await check('cached old UUID payload derives same HTTPS token',()=>withApp('Android',withoutSub,[390,844],async(p,errors)=>{
+    await ready(p);await nav(p,'key');await copy(p,'happ-copy',se);await copy(p,'happ-backup-copy',de);
+    assert.deepEqual(errors,[]);
+  }));
+  await check('malformed alternate cannot replace primary token',()=>withApp('Windows',{...active,sub_alt:se.slice(0,-64)+'0'.repeat(64)},[1366,768],async(p,errors)=>{
+    await ready(p);await nav(p,'key');assert(await $(p,'happ-backup-copy').isDisabled());await copy(p,'happ-copy',de);
+    assert.deepEqual(errors,[]);
+  }));
+  for(const data of [{...active,sub:''},{...active,sub:'https://example.test/sub/'+token},{}]){
+    await check('missing/disabled/untrusted primary stays disabled',()=>withApp('Android',data,[390,844],async(p,errors)=>{
+      await nav(p,'key');assert(await $(p,'happ-copy').isDisabled());assert(await $(p,'import').isDisabled());assert(await $(p,'happ-backup-copy').isDisabled());
+      assert.deepEqual(errors,[]);
+    }));
+  }
+  await check('device dialog and payment review only (no payment)',()=>withApp('Android',active,[360,740],async(p,errors)=>{
+    await click(p,'device-open');assert(await $(p,'device-sheet').isVisible());
+    assert.match(await t(p,'device-current'),/1 из 3/);
+    await $(p,'device-ticks').getByText('4',{exact:true}).click();
+    assert.match(await t(p,'device-buy'),/90 ₽/);
+    await click(p,'device-close');
+    await p.getByText('Продлить подписку',{exact:false}).first().click();
+    assert(await $(p,'checkout').isVisible());await click(p,'order-next');
+    assert.match(await t(p,'summary'),/179 ₽/);assert.deepEqual(await actions(p),[]);
+    assert.deepEqual(errors,[]);
+  }));
+  await check('referral view copies synthetic personal invitation',()=>withApp('iOS',active,[390,844],async(p,errors)=>{
+    await nav(p,'refs');assert.equal(await t(p,'ref-total'),'2');await copy(p,'ref-copy','https://t.me/fixture_bot?start=ref_'+'A'.repeat(22));
+    assert.deepEqual(errors,[]);
+  }));
+  for(const route of ['happ.html','happ-v2.html']){
+    for(const [label,hash,expected] of [
+      ['v2 unified',envelope(unified),unified],['v2 primary',envelope(de),de],['legacy raw',se,se],
+      ['legacy encoded',encodeURIComponent(unified),unified],['bad token',envelope(de+'?bad=1'),''],
+      ['untrusted',envelope('https://example.test/sub/'+token),''],['HTTP',envelope('http://83.141.64.134:8880/sub/'+token),''],
+      ['invalid base64','v2-!',''],['open redirect fallback',envelope(de+'#Evermore%20VPN?providerid=fixture&fallback-url='+encodeURIComponent('https://evil.test/sub/'+token)),'']
+    ]){
+      await check(route+' '+label,async()=>{
+        const a=await app('Windows',{},[1366,768]);try{
+          await a.page.goto(base+'/app/'+route+'#'+hash);
+          assert.equal(new URL(a.page.url()).hash,'');
+          assert.equal(await $(a.page,'launch').isVisible(),Boolean(expected));
+          assert.equal(await $(a.page,'copy').isVisible(),Boolean(expected));
+          if(expected){
+            assert.equal(await $(a.page,'launch').getAttribute('href'),'happ://add/'+expected);
+            assert((await actions(a.page)).some(x=>x.kind==='scheme'&&x.value==='happ://add/'+expected));
+            await copy(a.page,'copy',expected);
+          }
+          assert.deepEqual(a.errors,[]);
+        }finally{await a.close()}
+      });
+    }
+  }
+  // Security/UX observations: expected checks are deliberately separate from pass count.
+  await issue('unsigned fragment accepts arbitrary support and APK targets',async()=>{
+    let a=await app('Android',{...active,a:'https://untrusted.invalid/fake.apk',s:'https://t.me/untrusted_fixture'},[390,844]);
+    try{await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();const supp=(await lastAction(a.page)).value;
+      await setup(a.page);await click(a.page,'s-next');await click(a.page,'s-main');
+      return supp==='https://t.me/untrusted_fixture'&&(await lastAction(a.page)).value==='https://untrusted.invalid/fake.apk';
+    }finally{await a.close()}
+  });
+  await issue('unsigned fragment can point checkout to another syntactically valid bot',async()=>{
+    let a=await app('Android',{...active,b:'untrusted_fixture_bot'},[390,844]);
+    try{await a.page.getByText('Продлить подписку',{exact:false}).first().click();await click(a.page,'order-next');await click(a.page,'order-next');
+      return (await actions(a.page)).some(x=>x.value==='https://t.me/untrusted_fixture_bot?start=renew1_179');
+    }finally{await a.close()}
+  });
+  await issue('expired cached payload displays importable subscription (backend must enforce expiry)',async()=>{
+    let a=await app('Android',{...active,e:Math.floor(Date.now()/1000)-60},[390,844]);
+    try{await nav(a.page,'key');return !(await $(a.page,'import').isDisabled())}finally{await a.close()}
+  });
+  await issue('valid JSON null fragment causes frontend exception',async()=>{
+    let a=await app('Android',null,[390,844]);try{return a.errors.length>0}finally{await a.close()}
+  });
+  await issue('unified mode hides manual fallback and shows no error retry',async()=>{
+    let a=await app('Windows',active,[1366,768]);try{await ready(a.page);await nav(a.page,'key');const hidden=!(await $(a.page,'happ-backup-copy').isVisible());
+      await setup(a.page);await click(a.page,'s-next');return hidden&&(await t(a.page,'s-third'))==='Поддержка';
+    }finally{await a.close()}
+  });
+  await issue('launcher URL fragment scrubbed but main app bearer fragment remains in browser history',async()=>{
+    let a=await app('Windows',active,[1366,768]);try{return Boolean(new URL(a.page.url()).hash)}finally{await a.close()}
+  });
+  console.log('AUDIT_BROWSER_RESULTS passed='+passed+' failed='+failed+' observations='+issues);
+  if(failed)process.exitCode=1;
+}
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();server.close()});
