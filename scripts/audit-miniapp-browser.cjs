@@ -165,7 +165,8 @@ async function main(){
       }
       await click(p,'s-next');
       assert.equal(await t(p,'s-main'),'Добавить в HAPP');
-      assert.equal(await t(p,'s-third'),'Ошибка?');
+      assert.equal(await t(p,'s-third'),'Поддержка');
+      assert(await $(p,'options').getByText('Ошибка?',{exact:true}).isVisible());
       await click(p,'s-main');
       assert.equal(new URL((await lastAction(p)).value).hash.slice(1),envelope(unified));
       await click(p,'s-next');
@@ -186,8 +187,8 @@ async function main(){
       await remote(p,idx);
       assert.equal(await t(p,'s-main'),'Скопировать ссылку');
       await copy(p,'s-main',unified);
-      assert.equal(await t(p,'s-third'),'Ошибка?');
-      await click(p,'s-third');assert.equal(await t(p,'s-title'),'Резервная ссылка');
+      assert.equal(await t(p,'s-third'),'Поддержка');
+      await $(p,'options').getByText('Ошибка?',{exact:true}).click();assert.equal(await t(p,'s-title'),'Резервная ссылка');
       await copy(p,'s-main',se);
       await click(p,'s-next');assert.equal(await t(p,'s-title'),'Готово!');
       assert.deepEqual(errors,[]);
@@ -300,18 +301,18 @@ async function main(){
     let a=await app('Windows',active,[1366,768]);try{await ready(a.page);await nav(a.page,'key');assert(!(await $(a.page,'happ-backup-copy').isVisible()));
       await click(a.page,'happ-recovery');assert.equal(await t(a.page,'s-title'),'Резервная ссылка');await click(a.page,'s-main');
       assert.equal(new URL((await lastAction(a.page)).value).hash.slice(1),envelope(se));await click(a.page,'s-next');assert(await $(a.page,'v-key').isVisible());
-      await setup(a.page);await click(a.page,'s-next');await click(a.page,'s-third');assert.equal(await t(a.page,'s-title'),'Резервная ссылка');
+      await setup(a.page);await click(a.page,'s-next');assert.equal(await t(a.page,'s-third'),'Поддержка');await $(a.page,'options').getByText('Ошибка?',{exact:true}).click();assert.equal(await t(a.page,'s-title'),'Резервная ссылка');
       assert.deepEqual(a.errors,[]);
     }finally{await a.close()}
   });
   await issue('launcher URL fragment scrubbed but main app bearer fragment remains in browser history',async()=>{
     let a=await app('Windows',active,[1366,768]);try{return Boolean(new URL(a.page.url()).hash)}finally{await a.close()}
   });
-  await check('pinned production bot, unresolved support fail closed, APK download hidden',async()=>{
+  await check('pinned production bot/help route and APK download hidden',async()=>{
     let a=await app('Android',active,[390,844]);try{
       await a.page.goto(base+'/app/?unconfigured=1'+fragment({...active,a:'https://untrusted.invalid/bad.apk',b:'untrusted_fixture_bot',s:'https://t.me/untrusted'}));
       await ready(a.page);
-      await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();assert.deepEqual(await actions(a.page),[]);
+      await nav(a.page,'key');await a.page.getByRole('button',{name:'Поддержка'}).click();assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=help'));
       await setup(a.page);await click(a.page,'s-next');
       assert(!(await $(a.page,'s-main').isVisible()));assert.match(await t(a.page,'s-sub'),/временно недоступно/);
       await click(a.page,'s-next');await click(a.page,'s-main');assert((await actions(a.page)).some(x=>x.value==='https://t.me/EvermoreVPN_bot?start=nativekey'));
