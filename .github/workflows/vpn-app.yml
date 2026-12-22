@@ -21,6 +21,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018'
+
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi
@@ -36,7 +40,7 @@ jobs:
       - name: Build core for Android
         working-directory: vpn-app/core
         run: |
-          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
           BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android26-clang"
           export CC_aarch64_linux_android="$BIN/aarch64-linux-android26-clang"
@@ -109,6 +113,13 @@ jobs:
         with:
           name: unsigned-vpn
           path: unsigned
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'build-tools;35.0.0'
       - name: Sign and verify with new owner-provisioned identity
         env:
           EVERMORE_SIGNING_KEY_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -118,7 +129,6 @@ jobs:
           EVERMORE_SIGNING_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          sdkmanager "build-tools;35.0.0" >/dev/null
           bash scripts/sign-android-release.sh unsigned signed
       - name: Stage verified files (draft only; owner publishes separately)
         env:

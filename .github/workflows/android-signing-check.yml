@@ -21,13 +21,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
       - name: Validate sign-only workflow and temporary fixture (no production secrets)
         run: |
           set -euo pipefail
           test ! -f .github/evermore-keystore.b64
-          ! grep -Eq 'storePassword[[:space:]]*=|keyPassword[[:space:]]*=' app/build.gradle.kts vpn-app/app/build.gradle.kts
+          if grep -Eq 'storePassword[[:space:]]*=|keyPassword[[:space:]]*=' app/build.gradle.kts vpn-app/app/build.gradle.kts; then exit 1; fi
           bash -n scripts/sign-android-release.sh
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
           bash scripts/test-android-signing.sh
       - name: Verify previously distributed public APK identities by digest
         run: |
@@ -52,6 +58,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
       - name: Configure both Android projects without signing secrets
         run: |
           set -euo pipefail
