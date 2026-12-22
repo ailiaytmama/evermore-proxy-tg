@@ -1,0 +1,27 @@
+name: Isolated Mini App launch audit
+on:
+  push:
+    branches: [kenn/launch-audit-miniapp]
+    paths:
+      - "scripts/audit-miniapp-browser.cjs"
+      - ".github/workflows/miniapp-launch-audit.yml"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Existing offline CI (no live integrations)
+        run: bash scripts/check-evermore.sh
+      - name: Actual headless Chromium UI test (mock Telegram and custom scheme only)
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/mini-audit" --no-save --ignore-scripts playwright-core@1.51.1
+          export NODE_PATH="$RUNNER_TEMP/mini-audit/node_modules"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          "$CHROME_BIN" --version
+          node scripts/audit-miniapp-browser.cjs
