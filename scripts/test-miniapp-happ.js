@@ -176,15 +176,18 @@ async function main(){
   assert.equal(elements['backup-label'].hidden,true);
   assert.equal(elements['primary-label'].textContent,'Ключ подписки');
   context.connect(false);
-  assert.equal(elements['s-third'].textContent,'Ошибка?');
-  assert.equal(elements['s-third'].className,'btn danger');
+  assert.equal(elements['s-third'].textContent,'Поддержка');
+  assert.equal(elements['s-third'].className,'btn ghost');
+  assert.equal(elements.options.children[0].textContent,'Ошибка?');
+  assert.equal(elements.options.children[0].className,'inline');
   for(const [index,os] of ['Android','iOS','Windows','Другие'].entries()){
     context.otherDevice();
     elements.options.children[index].onclick();
     if(os==='Android') elements['s-main'].onclick();
     elements['s-next'].onclick();
-    assert.equal(elements['s-third'].textContent,'Ошибка?');
-    assert.equal(elements['s-third'].className,'btn danger');
+    assert.equal(elements['s-third'].textContent,'Поддержка');
+    assert.equal(elements['s-third'].className,'btn ghost');
+    assert.equal(elements.options.children[0].textContent,'Ошибка?');
   }
   const copyMain=app.slice(app.indexOf('function copySubscription('),app.indexOf('function copyBackupSubscription('));
   const openFns=app.slice(app.indexOf('function openHappSubscription('),app.indexOf('const stores='));
