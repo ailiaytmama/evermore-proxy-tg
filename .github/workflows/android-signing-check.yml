@@ -45,7 +45,10 @@ jobs:
           (cd "$work" && printf '%s  %s\n' 994da8d96c8c7b214c2b961752c7bc58e1a94815048d53f9d8890dddd40a5671 proxy.apk 8397361889e6d5605ee1acc832450e14193761758e8365ddcfab48c9aa015bf0 vpn.apk | sha256sum -c -)
           for apk in "$work/"*.apk; do
             echo "Verified public release $(basename "$apk")"
-            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | grep '^Signer #1 certificate SHA-256 digest:'
+            signer="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+            [[ "$signer" =~ ^[0-9a-f]{64}$ ]]
+            grep -Fxq -- "$signer" scripts/revoked-android-signers.txt
+            echo "Confirmed revoked public signer $signer"
           done
   gradle-config:
     runs-on: ubuntu-24.04

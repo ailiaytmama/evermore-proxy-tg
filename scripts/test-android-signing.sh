@@ -32,6 +32,10 @@ export EVERMORE_SIGNING_CERT_SHA256="$(printf '%064d' 0)"
 if bash "$work/sign/sign-android-release.sh" "$work/unsigned" "$work/wrong-pin"; then echo 'Wrong pin test unexpectedly succeeded' >&2; exit 1; fi
 test ! -e "$work/wrong-pin"
 export EVERMORE_SIGNING_CERT_SHA256="$fingerprint"
+printf '# empty test denylist\n' > "$work/sign/revoked-android-signers.txt"
+if bash "$work/sign/sign-android-release.sh" "$work/unsigned" "$work/missing-list"; then echo 'Missing denylist test unexpectedly succeeded' >&2; exit 1; fi
+test ! -e "$work/missing-list"
+cp "$root/scripts/revoked-android-signers.txt" "$work/sign/"
 printf '%s\n' "$fingerprint" >> "$work/sign/revoked-android-signers.txt"
 if bash "$work/sign/sign-android-release.sh" "$work/unsigned" "$work/revoked"; then echo 'Revoked pin test unexpectedly succeeded' >&2; exit 1; fi
 test ! -e "$work/revoked"
@@ -41,4 +45,4 @@ bash "$work/sign/sign-android-release.sh" "$work/unsigned" "$work/signed"
 if bash "$work/sign/sign-android-release.sh" "$work/signed" "$work/resigned"; then echo 'Pre-signed APK test unexpectedly succeeded' >&2; exit 1; fi
 test ! -e "$work/resigned"
 unset EVERMORE_SIGNING_KEY_B64 EVERMORE_SIGNING_STORE_PASSWORD EVERMORE_SIGNING_KEY_PASSWORD
-echo '5 signing tests passed (missing key, wrong pin, revoked pin, valid signer and digest, pre-signed input rejection)'
+echo '6 signing tests passed (missing key, wrong pin, missing denylist, revoked pin, valid signer and digest, pre-signed input rejection)'
