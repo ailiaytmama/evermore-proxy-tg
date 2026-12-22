@@ -1,7 +1,7 @@
-name: Isolated Mini App launch audit
+name: Isolated Mini App hardening candidate
 on:
   push:
-    branches: [kenn/launch-audit-miniapp]
+    branches: [kenn/launch-audit-miniapp-hardening]
     paths:
       - "scripts/audit-miniapp-browser.cjs"
       - ".github/workflows/miniapp-launch-audit.yml"
