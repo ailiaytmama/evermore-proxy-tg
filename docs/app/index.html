@@ -368,7 +368,8 @@ function pinnedApk(value) {
 if (!D || typeof D!=='object' || Array.isArray(D)) D={};
 D.b=pinnedHandle(TRUSTED_DESTINATIONS.bot);
 const officialSupport=pinnedHandle(TRUSTED_DESTINATIONS.support);
-D.s=officialSupport?'https://t.me/'+officialSupport:'';
+// If no standalone support handle is set, use only the verified bot help route.
+D.s=officialSupport?'https://t.me/'+officialSupport:D.b?'https://t.me/'+D.b+'?start=help':'';
 D.a=pinnedApk(TRUSTED_DESTINATIONS.apk);
 
 if (tg) { tg.ready(); tg.expand(); }
@@ -787,7 +788,7 @@ function remoteInstall(os,native,name,url){
     const advice=unifiedSubscription?(native?' Если не получилось подключиться, напишите в поддержку.':' Резервный адрес уже встроен. Если не получилось, нажмите «Ошибка?».'):' Если не получилось подключиться, нажмите «Ошибка?».';
     screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint+advice,[
       [native?'Получить ключ в боте':'Скопировать ссылку',native?copyAndroidKey:copySubscription],
-      ['Готово',()=>done(native)],native&&unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(keyStep,true,native),'danger']],[],'key');
+      ['Готово',()=>done(native)],unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(keyStep,true,native),'danger']],unifiedSubscription&&!native?[['Ошибка?',()=>showBackup(keyStep,true,false)]]:[],'key');
   }
   if(!url) return screenStep(1,name,native?'Скачивание Evermore APK временно недоступно. Если приложение уже установлено, можно получить ключ.':'Откройте бота через /start, чтобы получить свежую ссылку на установку.',[
     ['Уже установлено',keyStep],['Назад',otherDevice]]);
@@ -821,7 +822,7 @@ function install(os,remote,native){
 function connect(native){
   screenStep(1,native?'Ключ Evermore':'Добавьте подписку',native?'Получите ключ и вставьте его в разделе «Ссылка» приложения Evermore VPN.':('Нажмите «Добавить в HAPP» и разрешите открытие приложения и передачу HWID. '+(unifiedSubscription?'Резервный адрес уже встроен. Если не получилось, нажмите «Ошибка?».':'Если подписка не добавляется, нажмите «Ошибка?».')),[
     [native?'Получить ключ':'Добавить в HAPP',native?copyAndroidKey:addHapp],
-    ['Готово',()=>done(native)],native?null:['Ошибка?',()=>showBackup(),'danger']],[],'key');
+    ['Готово',()=>done(native)],native?null:unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(),'danger']],unifiedSubscription&&!native?[['Ошибка?',()=>showBackup()]]:[],'key');
 }
 function done(native){
   screenStep(2,'Готово!',native?'Нажмите кнопку подключения в Evermore VPN.':'В HAPP откройте профиль Evermore VPN, выберите сервер и нажмите кнопку подключения.',[['На главную',()=>go('home')],['Поддержка',support]],[],'ok');
