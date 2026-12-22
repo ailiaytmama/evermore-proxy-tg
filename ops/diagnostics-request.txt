@@ -1,1 +1,1 @@
-Read-only Sweden service status requested during rollout review, 2026-12-22 01:22 MSK. No restart requested.
+Read-only Sweden service status requested after the approved first managed installation, 2026-12-22 12:02 MSK. No restart requested.
