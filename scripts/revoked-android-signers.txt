@@ -1,0 +1,2 @@
+# Public certificate SHA-256, independently confirmed on both previously distributed APKs (v1.0.40 and vpn-v1.19).
+c483a29fe85d2a2f9b3486c42ab706368ed905eca581f5b9473d9270908e5645
