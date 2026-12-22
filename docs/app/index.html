@@ -155,8 +155,12 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 .contact{text-decoration:underline;padding:0}
 #restart{align-self:flex-start}
 #options{display:flex;flex-direction:column;align-items:center}
-#happ-copy{display:flex;align-items:center;gap:14px;width:100%;padding:17px;border-radius:18px;border:1px solid #dfe4f2;background:white;color:#1b2440;font:inherit;cursor:pointer}
-#preview{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.subscription-copy{display:flex;align-items:center;gap:14px;width:100%;padding:17px;border-radius:18px;border:1px solid #dfe4f2;background:white;color:#1b2440;font:inherit;cursor:pointer}
+.subscription-copy span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.subscription-copy svg{width:23px;height:23px;flex:none}
+.subscription-copy:disabled{opacity:.6;cursor:default}
+.subscription-label{font-size:14px;color:var(--dim);margin:7px 4px 8px;text-align:left;font-weight:550}
+#v-key .subscription-copy{margin-bottom:6px}
 #terms b{color:var(--blue)}
 #options.systems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #options.systems button{margin:0;padding:17px 6px;border-radius:20px}
@@ -222,20 +226,24 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <div class="card">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
     <h2>Подписка HAPP</h2>
-    <p>Одна ссылка для ваших устройств. Не передавайте её другим людям.</p>
+    <p>Две ссылки на одну подписку. Не передавайте их другим людям.</p>
   </div>
-  <button id="happ-copy" aria-label="Скопировать ссылку на подписку" onclick="copySubscription()" disabled>
+  <p class="subscription-label">Основной ключ</p>
+  <button class="subscription-copy" id="happ-copy" aria-label="Скопировать основной ключ" onclick="copySubscription()" disabled>
     <span id="preview">Загрузка…</span>
     <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>
   </button>
-  <p class="sub" style="margin:9px 0 24px">Ваша ссылка на подписку</p>
+  <p class="subscription-label">Резервный ключ</p>
+  <button class="subscription-copy" id="happ-backup-copy" aria-label="Скопировать резервный ключ" onclick="copyBackupSubscription()" disabled>
+    <span id="backup-preview">Загрузка…</span>
+    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>
+  </button>
   <button class="btn" id="import" onclick="addHapp()" disabled>Добавить в HAPP</button>
   <div class="tile-row">
     <button class="btn ghost" onclick="go('setup')">Настройка</button>
-    <button class="btn danger" type="button" id="happ-error" onclick="showBackup(()=>go('key'))" hidden>Ошибка?</button>
+    <button class="btn ghost" onclick="support()">Поддержка</button>
   </div>
-  <button class="btn ghost" onclick="support()">Поддержка</button>
-  <p class="sub" id="happ-help">Если HAPP не открылся, скопируйте ссылку выше и в HAPP нажмите «+» → «Из буфера обмена». Разрешите передачу HWID для привязки устройства.</p>
+  <p class="sub" id="happ-help" style="margin-top:12px">Если основной ключ не работает, скопируйте резервный и в HAPP нажмите «+» → «Из буфера обмена». Разрешите передачу HWID для привязки устройства.</p>
 </section>
 
 <!-- Поддержка -->
@@ -491,13 +499,21 @@ function getAlternateSubscription(data,url) {
   return data.sub_alt===expected ? expected : '';
 }
 let subscription = '', alternateSubscription='';
+function shortSubscriptionPreview(url) {
+  const part=subscriptionParts(url);
+  return part?part.origin+'/sub/'+part.token.slice(0,12)+'…':'Ссылка недоступна';
+}
+function renderSubscriptionLinks(primary,backup) {
+  $('preview').textContent=shortSubscriptionPreview(primary);
+  $('backup-preview').textContent=shortSubscriptionPreview(backup);
+  $('import').disabled=$('happ-copy').disabled=!subscriptionParts(primary);
+  $('happ-backup-copy').disabled=!subscriptionParts(backup);
+  if (!primary) $('happ-help').textContent = 'Отправьте боту /happ или откройте новое сообщение через /start.';
+}
 const readySubscription = getSubscription(D).catch(()=> '').then(url=>{
   subscription=url;
   alternateSubscription=getAlternateSubscription(D,url);
-  $('preview').textContent=url || 'Ссылка недоступна';
-  $('import').disabled=$('happ-copy').disabled=!url;
-  $('happ-error').hidden=!alternateSubscription;
-  if (!url) $('happ-help').textContent = 'Отправьте боту /happ или откройте новое сообщение через /start.';
+  renderSubscriptionLinks(subscription,alternateSubscription);
   return url;
 });
 function showBackup(back=()=>connect(false),remote=false,native=false) {
@@ -520,7 +536,7 @@ function showBackup(back=()=>connect(false),remote=false,native=false) {
       'Скопируйте ссылку, передайте её только на своё устройство. В HAPP нажмите «+» → «Из буфера обмена». Если основная ссылка уже добавлена, удалите её. '
     : 'Если основная уже добавлена, удалите её из HAPP. ';
   screenStep(2,'Резервная ссылка',explanation+steps+'Если и резервная не работает, напишите нам.',
-    [[remote?'Скопировать резервную ссылку':'Добавить в HAPP',remote?copyBackupSubscription:addBackupHapp],['Назад',back],['Поддержка',support]],[],'key');
+    [[remote?'Скопировать резервный ключ':'Добавить в HAPP',remote?copyBackupSubscription:addBackupHapp],remote?['Готово',()=>done(false)]:['Назад',back],['Поддержка',support]],[],'key');
 }
 document.querySelectorAll('.contact').forEach(a=>{
   a.href=D.s || '#';

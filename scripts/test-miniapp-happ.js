@@ -50,12 +50,17 @@ async function main(){
     if(allowed)assert.equal(launch.href,'happ://add/'+url);
   }
   assert(!app.includes('Произошла ошибка?'));
-  assert(!app.includes('backup-preview'));
+  assert(!app.includes('id="happ-error"'));
+  assert.match(app,/class="subscription-copy" id="happ-copy"/);
+  assert.match(app,/class="subscription-copy" id="happ-backup-copy"/);
+  assert.match(app,/\.subscription-copy span\{[^}]*text-overflow:ellipsis/);
+  assert.match(app,/\.subscription-copy svg\{[^}]*flex:none/);
   function node(){return {style:{},children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},setAttribute(){},querySelector(){return {cloneNode:()=>node()}}}}
-  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy'].map(id=>[id,node()]));
+  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy','happ-backup-copy','preview','backup-preview','import','happ-help'].map(id=>[id,node()]));
   const stages=app.slice(app.indexOf('function screenStep('),app.indexOf('function confetti('));
   const backup=app.slice(app.indexOf('function showBackup('),app.indexOf("document.querySelectorAll('.contact')"));
   const copyBackup=app.slice(app.indexOf('function copyBackupSubscription('),app.indexOf('function copyAndroidKey('));
+  const profile=app.slice(app.indexOf('function shortSubscriptionPreview('),app.indexOf('const readySubscription ='));
   const events=[],copied=[];
   const context={...helpers,subscription:de,alternateSubscription:se,readySubscription:Promise.resolve(de),
     HAPP_ORIGINS:['https://83.141.64.134:9443','https://147.45.40.57'],
@@ -66,7 +71,19 @@ async function main(){
     stores:Object.fromEntries(['Android','iOS','Windows','Другие'].map(os=>[os,[os,'https://example.org']])),
     writeValue:(value,message)=>copied.push({value,message}),openExternal:()=>{}};
   vm.createContext(context);
-  vm.runInContext(stages+'\n'+backup+'\n'+copyBackup,context);
+  vm.runInContext(stages+'\n'+backup+'\n'+copyBackup+'\n'+profile,context);
+  context.renderSubscriptionLinks(de,se);
+  assert.equal(elements.preview.textContent,'https://147.45.40.57/sub/'+token.slice(0,12)+'…');
+  assert.equal(elements['backup-preview'].textContent,'https://83.141.64.134:9443/sub/'+token.slice(0,12)+'…');
+  assert.equal(elements['happ-copy'].disabled,false);
+  assert.equal(elements['happ-backup-copy'].disabled,false);
+  context.copyBackupSubscription();
+  assert.equal(copied.pop().value,se); // full URL copied, only preview shortened
+  context.renderSubscriptionLinks(de,'');
+  assert.equal(elements['happ-backup-copy'].disabled,true);
+  context.renderSubscriptionLinks('','');
+  assert.equal(elements['happ-copy'].disabled,true);
+  assert.equal(elements['import'].disabled,true);
   context.install('Android',false,false);
   assert.equal(elements.options.children.length,0);
   assert.equal(elements['s-third'].style.display,'none');
@@ -113,9 +130,11 @@ async function main(){
     assert.equal(copied.length,count+1);
     elements['s-third'].onclick();
     assert.equal(events.at(-1),'support');
+    assert.equal(elements['s-main'].textContent,'Скопировать резервный ключ');
+    assert.equal(elements['s-next'].textContent,'Готово');
     elements['s-next'].onclick();
-    assert.equal(elements['s-title'].textContent,'Ключ для HAPP');
-    assert.equal(elements['s-third'].className,'btn danger');
+    assert.equal(elements['s-title'].textContent,'Готово!');
+    assert.equal(elements['s-next'].textContent,'Поддержка');
   }
   context.otherDevice();
   elements.options.children[0].onclick();
@@ -126,8 +145,9 @@ async function main(){
   assert.match(elements['s-sub'].textContent,/только в HAPP/);
   elements['s-main'].onclick();
   assert.equal(copied.at(-1).value,se);
+  assert.equal(elements['s-next'].textContent,'Готово');
   elements['s-next'].onclick();
-  assert.equal(elements['s-title'].textContent,'Ключ для Evermore VPN');
+  assert.equal(elements['s-title'].textContent,'Готово!');
   context.alternateSubscription='';
   await context.showBackup();
   assert.equal(elements['s-title'].textContent,'Ссылка недоступна');
