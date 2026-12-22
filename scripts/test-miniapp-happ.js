@@ -51,18 +51,22 @@ async function main(){
   }
   assert(!app.includes('Произошла ошибка?'));
   assert(!app.includes('backup-preview'));
-  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary'].map(id=>[id,{style:{},replaceChildren(...children){this.children=children}}]));
+  function node(){return {style:{},children:[],replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},setAttribute(){},querySelector(){return {cloneNode:()=>node()}}}}
+  const elements=Object.fromEntries(['v-setup','options','restart','s-title','s-sub','s-icon','s-arc','s-main','s-next','s-third','s-secondary','happ-copy'].map(id=>[id,node()]));
   const stages=app.slice(app.indexOf('function screenStep('),app.indexOf('function confetti('));
   const backup=app.slice(app.indexOf('function showBackup('),app.indexOf("document.querySelectorAll('.contact')"));
-  const events=[];
+  const copyBackup=app.slice(app.indexOf('function copyBackupSubscription('),app.indexOf('function copyAndroidKey('));
+  const events=[],copied=[];
   const context={...helpers,subscription:de,alternateSubscription:se,readySubscription:Promise.resolve(de),
     HAPP_ORIGINS:['https://83.141.64.134:9443','https://147.45.40.57'],
-    $:id=>elements[id],document:{querySelectorAll:()=>[],createElement:()=>({style:{}})},
+    $:id=>elements[id],document:{querySelectorAll:()=>[],createElement:node},
     ICON:{key:'key',dl:'dl',ok:'ok'},go:v=>events.push(v),support:()=>events.push('support'),
     addHapp:()=>events.push('primary'),addBackupHapp:()=>events.push('backup'),copyAndroidKey:()=>events.push('native'),
-    copySubscription:()=>events.push('copy'),confetti:()=>{},toast:()=>{},stores:{Android:['Google Play','https://example.org']},openExternal:()=>{}};
+    copySubscription:()=>events.push('copy'),confetti:()=>{},toast:()=>{},D:{a:'https://example.org/app.apk',devices:1},
+    stores:Object.fromEntries(['Android','iOS','Windows','Другие'].map(os=>[os,[os,'https://example.org']])),
+    writeValue:(value,message)=>copied.push({value,message}),openExternal:()=>{}};
   vm.createContext(context);
-  vm.runInContext(stages+'\n'+backup,context);
+  vm.runInContext(stages+'\n'+backup+'\n'+copyBackup,context);
   context.install('Android',false,false);
   assert.equal(elements.options.children.length,0);
   assert.equal(elements['s-third'].style.display,'none');
@@ -88,6 +92,42 @@ async function main(){
   assert.match(elements['s-sub'].textContent,/Германию/);
   context.connect(true);
   assert.equal(elements['s-third'].style.display,'none');
+  context.alternateSubscription=se;
+  // Follow the real other-device wizard: Android HAPP, iOS, Windows, other OS.
+  for(const [index,os] of ['Android','iOS','Windows','Другие'].entries()){
+    context.otherDevice();
+    elements.options.children[index].onclick();
+    if(os==='Android') elements['s-main'].onclick();
+    elements['s-next'].onclick();
+    assert.equal(elements['s-main'].textContent,'Скопировать ссылку');
+    assert.equal(elements['s-third'].textContent,'Ошибка?');
+    assert.equal(elements['s-third'].className,'btn danger');
+    const before=events.length, count=copied.length;
+    elements['s-third'].onclick();
+    assert.equal(elements['s-title'].textContent,'Резервная ссылка');
+    assert.match(elements['s-sub'].textContent,/своё устройство/);
+    assert.equal(copied.length,count);
+    assert.deepEqual(events.slice(before),['setup']);
+    elements['s-main'].onclick();
+    assert.equal(copied.at(-1).value,se);
+    assert.equal(copied.length,count+1);
+    elements['s-third'].onclick();
+    assert.equal(events.at(-1),'support');
+    elements['s-next'].onclick();
+    assert.equal(elements['s-title'].textContent,'Ключ для HAPP');
+    assert.equal(elements['s-third'].className,'btn danger');
+  }
+  context.otherDevice();
+  elements.options.children[0].onclick();
+  elements['s-next'].onclick(); // Evermore native Android
+  elements['s-next'].onclick();
+  assert.equal(elements['s-main'].textContent,'Получить ключ в боте');
+  elements['s-third'].onclick();
+  assert.match(elements['s-sub'].textContent,/только в HAPP/);
+  elements['s-main'].onclick();
+  assert.equal(copied.at(-1).value,se);
+  elements['s-next'].onclick();
+  assert.equal(elements['s-title'].textContent,'Ключ для Evermore VPN');
   context.alternateSubscription='';
   await context.showBackup();
   assert.equal(elements['s-title'].textContent,'Ссылка недоступна');

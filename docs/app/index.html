@@ -500,7 +500,7 @@ const readySubscription = getSubscription(D).catch(()=> '').then(url=>{
   if (!url) $('happ-help').textContent = 'Отправьте боту /happ или откройте новое сообщение через /start.';
   return url;
 });
-function showBackup(back=()=>connect(false)) {
+function showBackup(back=()=>connect(false),remote=false,native=false) {
   if (!alternateSubscription) {
     return readySubscription.then(()=>{
       if (!alternateSubscription) {
@@ -509,14 +509,18 @@ function showBackup(back=()=>connect(false)) {
           'Не удалось получить резервную ссылку. Откройте свежую подписку в боте или напишите в поддержку.',
           [['Поддержка',support],['Назад',back]],[],'key');
       }
-      return showBackup(back);
+      return showBackup(back,remote,native);
     });
   }
   const country=subscriptionParts(alternateSubscription).origin===HAPP_ORIGINS[0]?'Швецию':'Германию';
   go('setup');
-  screenStep(2,'Резервная ссылка',
-    'Не удалось добавить подписку? Попробуйте резервную ссылку через '+country+'. Это та же подписка, с тем же сроком и лимитом устройств. Если основная уже добавлена, удалите её из HAPP. Если и резервная не работает, напишите нам.',
-    [['Добавить в HAPP',addBackupHapp],['Назад',back],['Поддержка',support]],[],'key');
+  const explanation='Не удалось добавить подписку? Попробуйте резервную ссылку через '+country+'. Это та же подписка, с тем же сроком и лимитом устройств. ';
+  const steps=remote
+    ? (native?'Эта ссылка работает только в HAPP. Установите HAPP на другом устройстве; приложение займёт отдельное место в лимите. ':'')+
+      'Скопируйте ссылку, передайте её только на своё устройство. В HAPP нажмите «+» → «Из буфера обмена». Если основная ссылка уже добавлена, удалите её. '
+    : 'Если основная уже добавлена, удалите её из HAPP. ';
+  screenStep(2,'Резервная ссылка',explanation+steps+'Если и резервная не работает, напишите нам.',
+    [[remote?'Скопировать резервную ссылку':'Добавить в HAPP',remote?copyBackupSubscription:addBackupHapp],['Назад',back],['Поддержка',support]],[],'key');
 }
 document.querySelectorAll('.contact').forEach(a=>{
   a.href=D.s || '#';
@@ -601,6 +605,10 @@ function showReceipt(){
 function copySubscription() {
   const copy = url => url ? writeValue(url,'Ссылка подписки скопирована') : toast('Запросите ссылку у бота через /happ');
   return subscription ? copy(subscription) : readySubscription.then(copy);
+}
+function copyBackupSubscription() {
+  if (!subscriptionParts(alternateSubscription)) return toast('Запросите свежую ссылку у бота через /happ');
+  return writeValue(alternateSubscription,'Резервная ссылка скопирована');
 }
 function copyAndroidKey() {
   if (D.devices) return botAction("nativekey");
@@ -691,10 +699,10 @@ function remoteInstall(os,native,name,url){
     Windows:'HAPP · Windows x64', 'Другие':'Сайт HAPP'
   }[os];
   function keyStep(){
-    const hint=native?'Вставьте ключ в разделе «Ссылка» приложения Evermore VPN.':'В HAPP нажмите «+» → «Из буфера обмена».';
-    screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint,[
-      [native && D.devices?'Получить ключ в боте':'Скопировать ключ',native?copyAndroidKey:copySubscription],
-      ['Завершить',()=>go('home')],['Поддержка',support]],[],'key');
+    const hint=native?'Вставьте ключ в разделе «Ссылка» приложения Evermore VPN.':'На другом устройстве в HAPP нажмите «+» → «Из буфера обмена».';
+    screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint+' Если не получилось подключиться, нажмите «Ошибка?».',[
+      [native?(D.devices?'Получить ключ в боте':'Скопировать ключ'):'Скопировать ссылку',native?copyAndroidKey:copySubscription],
+      ['Готово',()=>done(native)],['Ошибка?',()=>showBackup(keyStep,true,native),'danger']],[],'key');
   }
   if(!url) return screenStep(1,name,'Откройте бота через /start, чтобы получить свежую ссылку на установку.',[
     ['Уже установлено',keyStep],['Назад',otherDevice]]);
