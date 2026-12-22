@@ -57,6 +57,9 @@ if count < 2:
     raise SystemExit('Expected inline scripts for both Mini App pages')
 PY
 
+echo 'Testing Mini App primary and backup HAPP subscription links'
+node scripts/test-miniapp-happ.js
+
 echo 'Testing bot, referrals and mocked payment provider'
 timeout 60s python3 -m unittest discover -s vpn/bot -p 'test_*.py'
 for test in test.py test_devices.py test_happ_import.py test_yoo.py test_fleet.py; do
