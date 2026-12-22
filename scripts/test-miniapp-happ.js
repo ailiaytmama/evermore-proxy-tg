@@ -6,6 +6,9 @@ const vm=require('node:vm');
 
 const app=fs.readFileSync('docs/app/index.html','utf8');
 const launcher=fs.readFileSync('docs/app/happ.html','utf8');
+const launcherV2=fs.readFileSync('docs/app/happ-v2.html','utf8');
+assert.equal(launcherV2,launcher); // old and cache-busted entry points have equal validation
+const envelope=value=>'v2-'+Buffer.from(value,'ascii').toString('base64url');
 const start=app.indexOf('const HAPP_ORIGINS');
 const end=app.indexOf("let subscription = '', alternateSubscription");
 assert(start>=0&&end>start,'subscription helpers');
@@ -49,15 +52,22 @@ async function main(){
   }
 
   const script=launcher.slice(launcher.indexOf('<script>')+8,launcher.indexOf('</script>'));
-  for(const [url,allowed] of [[de,true],[se,true],[combined,true],[badCombined,false],[wrongToken,false],[http,false],
-    ['https://example.org/sub/'+token,false],[de+'?x=1',false],[de.slice(0,-1),false]]){
+  for(const [fragment,expected] of [[de,de],[se,se],[combined,combined],
+    [envelope(combined),combined],[envelope(de),de],[encodeURIComponent(combined),combined],
+    [badCombined,''],[wrongToken,''],[http,''],[envelope(badCombined),''],[envelope(wrongToken),''],
+    [envelope('https://example.org/sub/'+token),''],['v2-!',''],['v2-a',''],['',''],
+    ['https://example.org/sub/'+token,''],[de+'?x=1',''],[de.slice(0,-1),'']]){
     const launch={hidden:true,clicked:false,click(){this.clicked=true}};
     const nodes={launch,copy:{hidden:true},info:{}};
-    const windowState={location:{hash:'#'+url,pathname:'/app/happ.html'},history:{replaceState(){}},
+    const replaced=[];
+    const windowState={atob,btoa,location:{hash:'#'+fragment,pathname:'/app/happ-v2.html'},history:{replaceState(...x){replaced.push(x)}},
       document:{querySelector:id=>nodes[id.slice(1)]}};
     vm.runInNewContext(script,windowState);
-    assert.equal(launch.clicked,allowed);
-    if(allowed)assert.equal(launch.href,'happ://add/'+url);
+    assert.equal(launch.clicked,Boolean(expected));
+    assert.equal(launch.hidden,!expected);
+    assert.equal(nodes.copy.hidden,!expected);
+    assert.equal(replaced[0][2],'/app/happ-v2.html');
+    if(expected)assert.equal(launch.href,'happ://add/'+expected);
   }
   assert(!app.includes('Произошла ошибка?'));
   assert(!app.includes('id="happ-error"'));
@@ -176,13 +186,19 @@ async function main(){
   }
   const copyMain=app.slice(app.indexOf('function copySubscription('),app.indexOf('function copyBackupSubscription('));
   const openFns=app.slice(app.indexOf('function openHappSubscription('),app.indexOf('const stores='));
-  context.URL=URL;context.location={href:'https://example.org/app/'};
+  context.URL=URL;context.btoa=btoa;context.location={href:'https://example.org/app/'};
   const launches=[];context.openExternal=url=>launches.push(url);
   vm.runInContext(copyMain+'\n'+openFns,context);
   context.copySubscription();
   assert.equal(copied.at(-1).value,combined);
   context.addHapp();
-  assert.equal(new URL(launches.at(-1)).hash.slice(1),combined);
+  const launched=new URL(launches.at(-1));
+  assert.equal(launched.pathname,'/app/happ-v2.html');
+  assert.equal(launched.hash.slice(1),envelope(combined));
+  assert.match(launched.hash,/^#v2-[A-Za-z0-9_-]+$/);
+  assert.equal(launched.search,'');
+  // A second URL parse as used by desktop external launch must not alter the envelope.
+  assert.equal(new URL(launched.href).hash,launched.hash);
   context.renderSubscriptionLinks(de,se,badCombined);
   assert.equal(elements['happ-backup-copy'].hidden,false);
   context.unifiedSubscription='';
@@ -191,7 +207,7 @@ async function main(){
   assert.equal(elements['s-title'].textContent,'Ссылка недоступна');
   assert.equal(elements['s-main'].textContent,'Поддержка');
   assert.equal(elements['s-third'].style.display,'none');
-  assert(app.includes("page.hash=url;"));
+  assert(app.includes("page.hash='v2-'"));
   console.log('PASS primary/backup HTTPS links: shared token, cached fragments, disabled and invalid links, launcher');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

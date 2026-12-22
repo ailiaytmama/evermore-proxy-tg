@@ -11,7 +11,7 @@ main{width:min(88%,380px)}p{color:#c3cae4}a,button{box-sizing:border-box;display
 a{background:linear-gradient(120deg,#618af3,#875bee)}[hidden]{display:none}
 </style>
 <main><h1>Evermore VPN</h1>
-<p id="info" role="status">Откройте ссылку из мини-приложения Evermore VPN.</p>
+<p id="info" role="status">Не удалось получить ссылку. Вернитесь в мини-приложение Evermore VPN, откройте его заново через /start и снова нажмите «Добавить в HAPP».</p>
 <a id="launch" hidden>Открыть HAPP</a>
 <button id="copy" hidden>Скопировать ссылку</button>
 </main>
@@ -45,9 +45,25 @@ function getUnifiedSubscription(data,primary,backup) {
   return part && part.main===primary && part.backup===backup?data.sub_unified:'';
 }
 function validHappLink(value) {return Boolean(subscriptionParts(value)||unifiedSubscriptionParts(value))}
-const url=location.hash.slice(1);
+function decodeLaunchFragment(raw) {
+  if(typeof raw!=='string' || raw.length>4096) return '';
+  if(raw.startsWith('v2-')){
+    const payload=raw.slice(3);
+    if(!/^[A-Za-z0-9_-]+$/.test(payload) || payload.length%4===1) return '';
+    try{
+      const decoded=atob(payload.replace(/-/g,'+').replace(/_/g,'/'));
+      const canonical=btoa(decoded).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      return canonical===payload&&validHappLink(decoded)?decoded:'';
+    }catch{return ''}
+  }
+  if(validHappLink(raw)) return raw;
+  // Older clients may have percent-encoded the entire outer fragment.
+  try {const decoded=decodeURIComponent(raw);return validHappLink(decoded)?decoded:''}
+  catch{return ''}
+}
+const url=decodeLaunchFragment(location.hash.slice(1));
 history.replaceState(null,'',location.pathname);
-if(validHappLink(url)){
+if(url){
   const launch=document.querySelector('#launch'), copy=document.querySelector('#copy'), info=document.querySelector('#info');
   launch.href='happ://add/'+url;
   launch.hidden=copy.hidden=false;
@@ -56,7 +72,9 @@ if(validHappLink(url)){
     try{await navigator.clipboard.writeText(url);copy.textContent='Ссылка скопирована'}
     catch{prompt('Скопируйте ссылку',url)}
   };
-  launch.click();
+  // Some desktop browsers require an explicit confirmation for custom schemes.
+  // Leave the manual import and copy controls visible if automatic opening is blocked.
+  try{launch.click()}catch{}
 }
 </script>
 </html>
