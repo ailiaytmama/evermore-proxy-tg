@@ -183,6 +183,14 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #checkout .inline{padding:5px;font-weight:600}
 #checkout .btn{font-size:16px;padding:17px 10px}
 #checkout .btn:disabled{opacity:.6;cursor:default}
+#promo-field{display:flex;flex-direction:column;gap:7px;margin:12px 0}
+#promo-field label{font-size:14px;font-weight:600;color:var(--text)}
+#promo-code{width:100%;min-width:0;padding:13px 15px;border:1px solid var(--ring);border-radius:16px;background:var(--card);color:var(--text);font:16px system-ui}
+#promo-code:focus{outline:2px solid var(--blue);outline-offset:1px}
+#promo-code[aria-invalid=true]{border-color:var(--bad)}
+#promo-code[readonly]{opacity:.85}
+#promo-note{margin:0!important;font-size:13px;line-height:1.4;text-align:left}
+#promo-note.bad{color:var(--bad)}
 #checkout [hidden]{display:none}
 #paid-icon{margin:22px auto;display:grid;place-items:center;width:78px;height:78px;color:var(--good);border:3px solid;border-radius:50%;font-size:42px}
 @media(prefers-reduced-motion:no-preference){#paid-icon{animation:checkin .46s ease-out}}
@@ -316,6 +324,11 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <div class="device-total"><b id="order-devices"></b><button class="inline" id="change-limit">Изменить</button></div>
     <p>Включены телефон, телевизор и ПК. Дополнительные места оплачиваются отдельно на 30 дней.</p>
     <div id="plans"></div>
+    <div id="promo-field" hidden>
+      <label for="promo-code">Промокод <span style="font-weight:400;color:var(--dim)">(необязательно)</span></label>
+      <input id="promo-code" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="Введите код" aria-describedby="promo-note" aria-invalid="false">
+      <p id="promo-note" aria-live="polite">Если есть промокод, бот проверит его и покажет итоговую цену перед оплатой.</p>
+    </div>
     <div id="summary" class="device-total" hidden></div>
     <p id="order-note" aria-live="polite"></p>
     <button class="btn" id="order-next"></button>
@@ -398,7 +411,7 @@ function deviceLimit() {
   return Array.isArray(ends) ? 3 + ends.slice(0,3).filter(t=>t>Date.now()/1000).length : 3;
 }
 function botAction(action){
-  if (!/^[a-zA-Z0-9_]{4,32}$/.test(D.b||'')) return toast('Откройте бота через /start');
+  if (!/^[a-zA-Z0-9_]{4,32}$/.test(D.b||'') || typeof action!=='string' || !/^[A-Za-z0-9_-]{1,64}$/.test(action)) return toast('Откройте бота через /start');
   const link='https://t.me/'+D.b+'?start='+action;
   if (tg?.openTelegramLink) {tg.openTelegramLink(link);tg.close();}
   else openExternal(link);
@@ -614,20 +627,88 @@ function openApk() { if (D.a) openExternal(D.a); else toast('Скачивани�
 function support() { if (!D.s) return toast('Откройте приложение из бота через /start'); if (D.s) { tg ? tg.openTelegramLink(D.s) : openExternal(D.s); } }
 const checkout=$('checkout');
 const validPrice=n=>Number.isSafeInteger(n)&&n>0&&n<1e9;
+function normalizePromo(raw) {
+  if(typeof raw!=='string') return {valid:false,code:''};
+  const value=raw.trim();
+  if(!value) return {valid:true,code:''};
+  // Validate ASCII before uppercasing: Unicode lookalikes must never become
+  // a different valid code. The backend remains the pricing authority.
+  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(value)) return {valid:false,code:''};
+  return {valid:true,code:value.toUpperCase()};
+}
+function promoRenewAction(months,price,code) {
+  if(![1,3].includes(months)||!validPrice(price)||typeof code!=='string'||
+     !/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(code)) return '';
+  const action='renew'+months+'_'+price+'_promo_'+code;
+  return /^[A-Za-z0-9_-]{1,64}$/.test(action)?action:'';
+}
 const rates=Array.isArray(D.plans)?D.plans:[D.p,null];
-let selected=0;
+const promoInput=$('promo-code');
+let selected=0,orderReview=false;
 function pay(){
   haptic();
   if(!checkout.showModal) return botAction('pay');
   $('paid').hidden=true;
   $('order').hidden=false;
+  // Promo codes are transient checkout input, never saved in URL or storage.
+  promoInput.value='';
   showOrder(false);
   checkout.showModal();
 }
-function showOrder(review){
-  const next=$('order-next'), price=rates[selected], months=selected?3:1;
+function checkoutContext() {
+  const price=rates[selected], months=selected?3:1;
   const legacy=!Array.isArray(D.plans);
   const ready=Boolean(D.b) && (legacy?!D.paused:D.checkout===true);
+  const forever=D.e>=4102444800;
+  // An old bot payload cannot enable a route it has not announced.
+  const promoEnabled=D.promo_enabled===true && ready && !legacy && validPrice(price) && !forever;
+  const promo=promoEnabled?normalizePromo(promoInput.value):{valid:true,code:''};
+  return {price,months,legacy,ready,forever,promoEnabled,promo};
+}
+function updateCheckoutOrder() {
+  const {price,months,legacy,ready,forever,promoEnabled,promo}=checkoutContext();
+  const review=orderReview,next=$('order-next'),note=$('promo-note');
+  $('promo-field').hidden=!promoEnabled;
+  if(!promoEnabled) promoInput.value='';
+  promoInput.readOnly=review;
+  promoInput.setAttribute('aria-invalid',String(promoEnabled&&!promo.valid));
+  note.classList.toggle('bad',promoEnabled&&!promo.valid);
+  note.textContent=!promo.valid?'От 1 до 24 символов: латинские буквы и цифры, дефис или подчёркивание. Первый символ — буква или цифра.':
+    promo.code?'Формат корректный. Бот проверит промокод, срок действия и доступность скидки.':
+    'Если есть промокод, бот проверит его и покажет итоговую цену перед оплатой.';
+  $('order-back').textContent=promoEnabled?'Изменить срок или промокод':'Изменить срок';
+  const end=new Date((Math.max(Number(D.e)||0,Date.now()/1000)+months*2592000)*1000);
+  $('summary').textContent=months*30+' дней · '+(validPrice(price)?price+' ₽'+(promo.code?' до скидки':''):'цена в боте');
+  const standard=!ready?'Оплата пока недоступна. Автосписаний нет.':legacy?'Откройте новое сообщение через /start для актуальных тарифов.':forever?'У вас бессрочная подписка.':'Ориентировочно до '+end.toLocaleDateString('ru-RU')+'. Без автосписаний. Сумма к переводу указана в счёте бота.';
+  $('order-note').textContent=promo.code?'Указана обычная цена до скидки. Бот проверит промокод и покажет скидку и итоговую стоимость. Счёт будет создан только после подтверждения. Без автосписаний.':standard;
+  next.disabled=(!ready&&(review||legacy))||forever||(!legacy&&!validPrice(price))||!promo.valid;
+  next.textContent=!ready&&(review||legacy)?'Оплата недоступна':legacy?'Выбрать тариф в боте':
+    promo.code?(review?'Проверить промокод в боте':'Продолжить'):(review?'Получить счёт в боте':'Продолжить · '+price+' ₽');
+  next.onclick=()=>{
+    // Re-read and validate actual input at click time. Only the authenticated
+    // bot can quote a discount, and the advertised price is only a snapshot.
+    const current=checkoutContext();
+    if(current.forever||(!current.legacy&&!validPrice(current.price))||!current.promo.valid) return;
+    if(!current.legacy&&!orderReview) {
+      if(current.promoEnabled) promoInput.value=current.promo.code;
+      return showOrder(true);
+    }
+    if(!current.ready) return;
+    const action=current.legacy?'pay':current.promo.code?promoRenewAction(current.months,current.price,current.promo.code):'renew'+current.months+'_'+current.price;
+    if(!action) return toast('Проверьте промокод');
+    checkout.close();
+    botAction(action);
+  };
+}
+promoInput.addEventListener('input',updateCheckoutOrder);
+promoInput.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&!orderReview) {
+    event.preventDefault();
+    if(!$('order-next').disabled) $('order-next').click();
+  }
+});
+function showOrder(review){
+  orderReview=review;
   $('checkout-title').textContent=review?'Проверка заказа':'Продление подписки';
   $('order-devices').textContent=deviceText(deviceLimit());
   $('plans').hidden=review;
@@ -644,17 +725,7 @@ function showOrder(review){
     tile.onclick=()=>{selected=i;haptic();showOrder(false)};
     return tile;
   }));
-  const end=new Date((Math.max(Number(D.e)||0,Date.now()/1000)+months*2592000)*1000);
-  $('summary').textContent=months*30+' дней · '+(validPrice(price)?price+' ₽':'цена в боте');
-  $('order-note').textContent=!ready?'Оплата пока недоступна. Автосписаний нет.':legacy?'Откройте новое сообщение через /start для актуальных тарифов.':D.e>=4102444800?'У вас бессрочная подписка.':'Ориентировочно до '+end.toLocaleDateString('ru-RU')+'. Без автосписаний. Сумма к переводу указана в счёте бота.';
-  next.disabled=(!ready&&(review||legacy))||D.e>=4102444800||(!legacy&&!validPrice(price));
-  next.textContent=!ready&&(review||legacy)?'Оплата недоступна':legacy?'Выбрать тариф в боте':review?'Получить счёт в боте':'Продолжить · '+price+' ₽';
-  next.onclick=()=>{
-    if(!legacy&&!review) return showOrder(true);
-    if(!ready) return;
-    checkout.close();
-    botAction(legacy?'pay':'renew'+months+'_'+price);
-  };
+  updateCheckoutOrder();
 }
 $('order-back').onclick=()=>showOrder(false);
 $('checkout-close').onclick=()=>checkout.close();
