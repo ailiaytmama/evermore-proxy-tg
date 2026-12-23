@@ -24,3 +24,44 @@ assert(app.includes("Цена")||app.includes("цена"));
 assert(app.includes("до скидки"));
 assert(app.includes("Счёт будет создан только после подтверждения."));
 console.log('PASS promo format '+cases.length+' cases, 3 valid payloads, 10 rejected payloads, server quote disclosure');
+
+assert.equal(promoRenewAction('w',19,'SUMMER-10'),'reneww_19_promo_SUMMER-10');
+assert.equal(promoRenewAction(1,49,'SUMMER-10'),'renew1_49_promo_SUMMER-10');
+const betaCode=app.slice(app.indexOf('const rates='),app.indexOf("$('order-back').onclick="));
+function fixture(data) {
+  function element() {
+    return {hidden:false,value:'',textContent:'',disabled:false,children:[],
+      style:{},classList:{toggle(){}},setAttribute(){},addEventListener(){},
+      replaceChildren(...children){this.children=children;},
+      set innerHTML(value){this.html=value;this.children=[element(),element(),element()]},
+      get innerHTML(){return this.html||''},
+      get firstChild(){return this.children[0]},get lastChild(){return this.children.at(-1)}};
+  }
+  const dom=new Map(), actions=[];
+  const $=id=>{if(!dom.has(id))dom.set(id,element());return dom.get(id)};
+  const document={createElement:()=>element()};
+  new Function('D','$','document','validPrice','normalizePromo','promoRenewAction','deviceText','deviceLimit','haptic','checkout','botAction','toast',betaCode+';showOrder(false);')(
+    data,$,document,n=>Number.isSafeInteger(n)&&n>0,normalizePromo,promoRenewAction,n=>n+' устройства',()=>3,()=>{}, {close(){}},a=>actions.push(a),()=>{});
+  return {$,actions};
+}
+const beta=fixture({tariff_version:2,plans:[19,49],b:'fixture',checkout:true,promo_enabled:true});
+const week=beta.$('plans').children[0],month=beta.$('plans').children[1];
+assert.equal(week.firstChild.textContent,'1 неделя');
+assert.equal(week.lastChild.textContent,'19 ₽');
+assert.equal(month.firstChild.textContent,'1 месяц');assert.equal(month.lastChild.textContent,'49 ₽');
+assert.match(month.children[1].innerHTML,/<s>79 ₽<\/s>/);
+beta.$('order-next').onclick();assert.match(beta.$('summary').textContent,/7 дней · 19 ₽/);
+beta.$('order-next').onclick();assert.deepEqual(beta.actions,['reneww_19']);
+month.onclick();beta.$('promo-code').value='ABC';beta.$('order-next').onclick();
+assert.match(beta.$('summary').textContent,/30 дней · 49 ₽/);
+beta.$('order-next').onclick();assert.equal(beta.actions.at(-1),'renew1_49_promo_ABC');
+const old=fixture({plans:[179,449],b:'fixture',checkout:true});
+assert.equal(old.$('order-next').textContent,'Выбрать тариф в боте');
+console.log('PASS beta week/month checkout labels, durations, links, reference 79, old payload compatibility');
+
+const addOnSource=app.slice(app.indexOf("function deviceAddonPrice()"),app.indexOf("function deviceLimit()"));
+assert.equal(new Function('D',addOnSource+';return deviceAddonPrice()')({devices:{price:9}}),9);
+assert.equal(new Function('D',addOnSource+';return deviceAddonPrice()')({devices:{}}),90);
+assert(app.includes("delta*deviceAddonPrice()"));
+assert(app.includes("Повтор категории — 9 ₽ за 30 дней"));
+console.log('PASS device add-on 9 RUB and old payload compatibility');

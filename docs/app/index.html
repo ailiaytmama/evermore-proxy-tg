@@ -279,8 +279,8 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <p><b>Назначение сервиса</b><br>Evermore VPN предоставляет доступ к защищённому сетевому соединению. Соблюдайте законы страны использования. Сервис не предназначен для обхода установленных законом ограничений. HAPP — независимое приложение со своими условиями.</p>
     <p><b>Пробный доступ</b><br>Если бот предлагает пробный период, новый пользователь может активировать его один раз на 72 часа. По окончании деньги не списываются.</p>
     <p><b>Ручная проверка</b><br>После нажатия «Я оплатил» для основной подписки бот может открыть доступ на срок до 12 часов. При отказе временный доступ снимается, оплаченные дни сохраняются. Повторная заявка до успешной оплаты новых часов не даёт. При подтверждении время ожидания до 12 часов идёт в подарок, оплаченный срок начисляется полностью. Дополнительные устройства и реферальные бонусы доступны только после подтверждения.</p>
-    <p><b>Заказ и продление</b><br>Подписка на 1 месяц действует 30 дней, на 3 месяца — 90 дней. Перед оплатой проверьте срок и итоговую сумму в рублях в боте. Оплачивая заказ, вы принимаете его условия. Для проверки оплаты через ЮKassa передаются номер заказа, описание услуги и сумма. После подтверждения оплаты бот активирует выбранный доступ. Продление оформляется вручную. Обновление профиля в HAPP не продлевает подписку и не требует оплаты. Новые цены не меняют уже оплаченный заказ.</p>
-    <p><b>Устройства</b><br>Для личного использования включены один телефон (Android или iOS), один телевизор и один компьютер. Дополнительное место для повторной категории стоит 90 ₽ за 30 дней. Всего доступно до шести устройств. Покупка места не продлевает основной доступ. Каждая установка Evermore Android и HAPP учитывается отдельно. Управление устройствами — /devices.</p>
+    <p><b>Заказ и продление</b><br>Подписка на неделю действует 7 дней, на месяц — 30 дней. Ранее оплаченные сроки сохраняются. Перед оплатой проверьте срок и итоговую сумму в рублях в боте. Оплачивая заказ, вы принимаете его условия. Для проверки оплаты через ЮKassa передаются номер заказа, описание услуги и сумма. После подтверждения оплаты бот активирует выбранный доступ. Продление оформляется вручную. Обновление профиля в HAPP не продлевает подписку и не требует оплаты. Новые цены не меняют уже оплаченный заказ.</p>
+    <p><b>Устройства</b><br>Для личного использования включены один телефон (Android или iOS), один телевизор и один компьютер. Дополнительное место для повторной категории стоит 9 ₽ за 30 дней. Всего доступно до шести устройств. Покупка места не продлевает основной доступ. Каждая установка Evermore Android и HAPP учитывается отдельно. Управление устройствами — /devices.</p>
     <p><b>Бонусы</b><br>Если новый пользователь впервые запустил бота по приглашению, после первой оплаты основной подписки оба получают по 7 дней один раз. Пробный доступ, дополнительные места и продления не учитываются. За подтверждённую ошибку поддержка определяет размер бонуса в пределах 30 дней.</p>
     <p><b>Правила использования</b><br>Храните ссылку и ключ в секрете. Передача доступа другим людям, перепродажа, спам, атаки и несанкционированное сканирование запрещены. При нарушении правил или превышении лимита мы можем ограничить доступ. Если вы считаете блокировку ошибочной, обратитесь в <a class="contact">поддержку</a>.</p>
     <p><b>Качество связи</b><br>На скорость и задержку влияют сеть, провайдер и устройство. При обслуживании серверов возможны перерывы. Мы не гарантируем конкретный пинг или доступность сторонних сайтов.</p>
@@ -348,7 +348,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <div class="device-total" aria-live="polite"><strong id="device-selected"></strong><span id="device-price"></span></div>
   <input id="device-range" aria-label="Количество устройств" type="range" min="3" max="6" step="1" value="3">
   <div id="device-ticks"></div>
-  <p>Включены телефон (Android или iOS), телевизор и ПК. Повтор категории — 90 ₽ за 30 дней. Основная подписка оплачивается отдельно.</p>
+  <p>Включены телефон (Android или iOS), телевизор и ПК. Повтор категории — 9 ₽ за 30 дней. Основная подписка оплачивается отдельно.</p>
   <p id="device-note"></p>
   <button class="btn" id="device-buy" disabled>Выберите количество</button>
   <button class="btn ghost" id="device-manage">Управлять в Telegram</button>
@@ -406,6 +406,7 @@ const E = (fill) => {
 
 const months = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 function deviceText(n) { return n+' '+(n<5?'устройства':'устройств'); }
+function deviceAddonPrice() { return D.devices?.price===9?9:90; }
 function deviceLimit() {
   const ends = D.devices?.ends;
   return Array.isArray(ends) ? 3 + ends.slice(0,3).filter(t=>t>Date.now()/1000).length : 3;
@@ -422,11 +423,11 @@ function deviceUpdate(){
   slider.style.setProperty('--pct',(n-3)*100/3+'%');
   slider.setAttribute('aria-valuetext',deviceText(n));
   $('device-selected').textContent=deviceText(n);
-  $('device-price').textContent=n===3?'Включено':'+'+(n-3)*90+' ₽ / 30 дн.';
+  $('device-price').textContent=n===3?'Включено':'+'+(n-3)*deviceAddonPrice()+' ₽ / 30 дн.';
   for(const tick of $('device-ticks').children) tick.setAttribute('aria-pressed',String(+tick.textContent===n));
   buy.disabled=delta<=0 || !D.b || !D.devices?.sales || D.e<=Date.now()/1000;
-  buy.textContent=delta<0?'Уже оплачено':delta===0?'Текущий лимит':!D.devices?'Обновите данные через /start':!D.devices.sales?'Оплата пока выключена':D.e<=Date.now()/1000?'Продлите подписку':'Добавить за '+delta*90+' ₽';
-  $('device-note').textContent=delta<0?'Без автосписаний. Лимит уменьшится по окончании оплаченного срока. Отключить устройство можно в Telegram.':delta===0?'В Telegram можно отключить устройство.':!D.devices?'Заново откройте приложение из сообщения бота.':'Доплата за 30 дней — '+delta*90+' ₽. Без автосписаний.';
+  buy.textContent=delta<0?'Уже оплачено':delta===0?'Текущий лимит':!D.devices?'Обновите данные через /start':!D.devices.sales?'Оплата пока выключена':D.e<=Date.now()/1000?'Продлите подписку':'Добавить за '+delta*deviceAddonPrice()+' ₽';
+  $('device-note').textContent=delta<0?'Без автосписаний. Лимит уменьшится по окончании оплаченного срока. Отключить устройство можно в Telegram.':delta===0?'В Telegram можно отключить устройство.':!D.devices?'Заново откройте приложение из сообщения бота.':'Доплата за 30 дней — '+delta*deviceAddonPrice()+' ₽. Без автосписаний.';
 }
 for(let n=3;n<=6;n++){
   const tick=document.createElement('button');tick.textContent=n;
@@ -637,17 +638,19 @@ function normalizePromo(raw) {
   return {valid:true,code:value.toUpperCase()};
 }
 function promoRenewAction(months,price,code) {
-  if(![1,3].includes(months)||!validPrice(price)||typeof code!=='string'||
+  if(![1,3,"w"].includes(months)||!validPrice(price)||typeof code!=='string'||
      !/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(code)) return '';
   const action='renew'+months+'_'+price+'_promo_'+code;
   return /^[A-Za-z0-9_-]{1,64}$/.test(action)?action:'';
 }
 const rates=Array.isArray(D.plans)?D.plans:[D.p,null];
+const betaTariffs=D.tariff_version===2;
+const planIds=betaTariffs?["w",1]:[1,3];
 const promoInput=$('promo-code');
 let selected=0,orderReview=false;
 function pay(){
   haptic();
-  if(!checkout.showModal) return botAction('pay');
+  if(!checkout.showModal || !betaTariffs) return botAction('pay');
   $('paid').hidden=true;
   $('order').hidden=false;
   // Promo codes are transient checkout input, never saved in URL or storage.
@@ -656,8 +659,8 @@ function pay(){
   checkout.showModal();
 }
 function checkoutContext() {
-  const price=rates[selected], months=selected?3:1;
-  const legacy=!Array.isArray(D.plans);
+  const price=rates[selected], months=planIds[selected];
+  const legacy=!betaTariffs || !Array.isArray(D.plans);
   const ready=Boolean(D.b) && (legacy?!D.paused:D.checkout===true);
   const forever=D.e>=4102444800;
   // An old bot payload cannot enable a route it has not announced.
@@ -677,8 +680,9 @@ function updateCheckoutOrder() {
     promo.code?'Формат корректный. Бот проверит промокод, срок действия и доступность скидки.':
     'Если есть промокод, бот проверит его и покажет итоговую цену перед оплатой.';
   $('order-back').textContent=promoEnabled?'Изменить срок или промокод':'Изменить срок';
-  const end=new Date((Math.max(Number(D.e)||0,Date.now()/1000)+months*2592000)*1000);
-  $('summary').textContent=months*30+' дней · '+(validPrice(price)?price+' ₽'+(promo.code?' до скидки':''):'цена в боте');
+  const days=months==="w"?7:months*30;
+  const end=new Date((Math.max(Number(D.e)||0,Date.now()/1000)+days*86400)*1000);
+  $('summary').textContent=days+' дней · '+(validPrice(price)?price+' ₽'+(promo.code?' до скидки':''):'цена в боте');
   const standard=!ready?'Оплата пока недоступна. Автосписаний нет.':legacy?'Откройте новое сообщение через /start для актуальных тарифов.':forever?'У вас бессрочная подписка.':'Ориентировочно до '+end.toLocaleDateString('ru-RU')+'. Без автосписаний. Сумма к переводу указана в счёте бота.';
   $('order-note').textContent=promo.code?'Указана обычная цена до скидки. Бот проверит промокод и покажет скидку и итоговую стоимость. Счёт будет создан только после подтверждения. Без автосписаний.':standard;
   next.disabled=(!ready&&(review||legacy))||forever||(!legacy&&!validPrice(price))||!promo.valid;
@@ -713,15 +717,16 @@ function showOrder(review){
   $('order-devices').textContent=deviceText(deviceLimit());
   $('plans').hidden=review;
   $('summary').hidden=$('order-back').hidden=!review;
-  $('plans').replaceChildren(...[1,3].map((m,i)=>{
+  $('plans').replaceChildren(...planIds.map((m,i)=>{
     const tile=document.createElement('button');
     tile.setAttribute('aria-pressed',String(i===selected));
     tile.innerHTML='<b></b><small></small><strong></strong>';
-    tile.firstChild.textContent=i?'3 месяца':'1 месяц';
+    tile.firstChild.textContent=betaTariffs?(i?'1 месяц':'1 неделя'):(i?'3 месяца':'1 месяц');
     tile.lastChild.textContent=validPrice(rates[i])?rates[i]+' ₽':'В боте';
-    const discount=i&&validPrice(rates[0])&&validPrice(rates[1])?3*rates[0]-rates[1]:0;
-    tile.children[1].textContent=discount>0?'Выгода '+discount+' ₽':m*30+' дней';
-    if(i && rates[1]===449 && rates[0]===179) tile.children[1].innerHTML='90 дней · <s>539 ₽</s>';
+    const discount=!betaTariffs&&i&&validPrice(rates[0])&&validPrice(rates[1])?3*rates[0]-rates[1]:0;
+    tile.children[1].textContent=discount>0?'Выгода '+discount+' ₽':(m==='w'?7:m*30)+' дней';
+    if(betaTariffs&&i&&rates[1]===49) tile.children[1].innerHTML='30 дней · ориентир <s>79 ₽</s>';
+    if(!betaTariffs&&i && rates[1]===449 && rates[0]===179) tile.children[1].innerHTML='90 дней · <s>539 ₽</s>';
     tile.onclick=()=>{selected=i;haptic();showOrder(false)};
     return tile;
   }));
@@ -737,7 +742,7 @@ $('change-limit').onclick=()=>{
 $('order-terms').onclick=()=>{checkout.close();go('help');$('terms').open=true;$('terms').scrollIntoView()};
 function showReceipt(){
   const receipt=D.receipt;
-  if(!Array.isArray(receipt)||!Number.isSafeInteger(receipt[0])||![0,1,3].includes(receipt[1])||!checkout.showModal)return;
+  if(!Array.isArray(receipt)||!Number.isSafeInteger(receipt[0])||![-7,0,1,3].includes(receipt[1])||!checkout.showModal)return;
   // Окно об оплате показываем один раз: кнопка в сообщении бота открывает приложение снова и снова.
   const seen='evermore-receipt-'+receipt[0];
   try{if(localStorage.getItem(seen))return;localStorage.setItem(seen,'1')}catch(e){}
