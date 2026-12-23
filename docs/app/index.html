@@ -272,14 +272,14 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   </details>
   <details class="faq"><summary>VPN включён, но сайты не открываются</summary><p>Проверьте интернет без VPN и автоматическую настройку времени. Обновите подписку в HAPP и подключитесь снова. Если проблема осталась, напишите в <a class="contact">поддержку</a>.</p></details>
   <details class="faq"><summary>Где взять подписку?</summary><p>В третьей вкладке нажмите «Добавить в HAPP» или скопируйте ссылку. Её также выдаёт команда /happ. Для Evermore на Android обновите приложение и вставьте ссылку из /key. После переустановки освободите старое место через /devices.</p></details>
-  <details class="faq"><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» на главной и выберите срок. Когда оплата доступна, получите счёт в боте. При оплате через ЮKassa выберите доступный способ на странице оплаты. Бот проверит результат автоматически. Автоматических списаний нет. При ручном переводе нажмите «Я оплатил». Если бот выдал временный доступ и 12 часов прошли, заявка остаётся в очереди. Повторно платить не нужно.</p></details>
+  <details class="faq"><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» на главной и выберите срок. Когда оплата доступна, перейдите напрямую в ЮKassa. При оплате через ЮKassa выберите доступный способ на странице оплаты. Бот проверит результат автоматически. Автоматических списаний нет. При ручном переводе нажмите «Я оплатил». Если бот выдал временный доступ и 12 часов прошли, заявка остаётся в очереди. Повторно платить не нужно.</p></details>
   <!-- При изменении тарифов, устройств, пробного периода, оплаты, бонусов или обработки данных обновите условия и дату. -->
   <details class="faq" id="terms"><summary>Пользовательское соглашение</summary>
     <p>Evermore VPN · Редакция от 21 декабря 2026 года</p>
     <p><b>Назначение сервиса</b><br>Evermore VPN предоставляет доступ к защищённому сетевому соединению. Соблюдайте законы страны использования. Сервис не предназначен для обхода установленных законом ограничений. HAPP — независимое приложение со своими условиями.</p>
     <p><b>Пробный доступ</b><br>Если бот предлагает пробный период, новый пользователь может активировать его один раз на 72 часа. По окончании деньги не списываются.</p>
     <p><b>Ручная проверка</b><br>После нажатия «Я оплатил» для основной подписки бот может открыть доступ на срок до 12 часов. При отказе временный доступ снимается, оплаченные дни сохраняются. Повторная заявка до успешной оплаты новых часов не даёт. При подтверждении время ожидания до 12 часов идёт в подарок, оплаченный срок начисляется полностью. Дополнительные устройства и реферальные бонусы доступны только после подтверждения.</p>
-    <p><b>Заказ и продление</b><br>Подписка на неделю действует 7 дней, на месяц — 30 дней. Ранее оплаченные сроки сохраняются. Перед оплатой проверьте срок и итоговую сумму в рублях в боте. Оплачивая заказ, вы принимаете его условия. Для проверки оплаты через ЮKassa передаются номер заказа, описание услуги и сумма. После подтверждения оплаты бот активирует выбранный доступ. Продление оформляется вручную. Обновление профиля в HAPP не продлевает подписку и не требует оплаты. Новые цены не меняют уже оплаченный заказ.</p>
+    <p><b>Заказ и продление</b><br>Подписка на неделю действует 7 дней, на месяц — 30 дней. Ранее оплаченные сроки сохраняются. Перед оплатой проверьте срок и итоговую сумму в рублях в приложении. Оплачивая заказ, вы принимаете его условия. Для проверки оплаты через ЮKassa передаются номер заказа, описание услуги и сумма. После подтверждения оплаты бот активирует выбранный доступ. Продление оформляется вручную. Обновление профиля в HAPP не продлевает подписку и не требует оплаты. Новые цены не меняют уже оплаченный заказ.</p>
     <p><b>Устройства</b><br>Для личного использования включены один телефон (Android или iOS), один телевизор и один компьютер. Дополнительное место для повторной категории стоит 9 ₽ за 30 дней. Всего доступно до шести устройств. Покупка места не продлевает основной доступ. Каждая установка Evermore Android и HAPP учитывается отдельно. Управление устройствами — /devices.</p>
     <p><b>Бонусы</b><br>Если новый пользователь впервые запустил бота по приглашению, после первой оплаты основной подписки оба получают по 7 дней один раз. Пробный доступ, дополнительные места и продления не учитываются. За подтверждённую ошибку поддержка определяет размер бонуса в пределах 30 дней.</p>
     <p><b>Правила использования</b><br>Храните ссылку и ключ в секрете. Передача доступа другим людям, перепродажа, спам, атаки и несанкционированное сканирование запрещены. При нарушении правил или превышении лимита мы можем ограничить доступ. Если вы считаете блокировку ошибочной, обратитесь в <a class="contact">поддержку</a>.</p>
@@ -407,7 +407,9 @@ const E = (fill) => {
 const months = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
 function deviceText(n) { return n+' '+(n<5?'устройства':'устройств'); }
 function deviceAddonPrice() { return D.devices?.price===9?9:90; }
+let liveDeviceLimit=null;
 function deviceLimit() {
+  if(Number.isInteger(liveDeviceLimit)&&liveDeviceLimit>=3&&liveDeviceLimit<=6)return liveDeviceLimit;
   const ends = D.devices?.ends;
   return Array.isArray(ends) ? 3 + ends.slice(0,3).filter(t=>t>Date.now()/1000).length : 3;
 }
@@ -418,7 +420,9 @@ function botAction(action){
   else openExternal(link);
 }
 const sheet=$('device-sheet'),slider=$('device-range'),buy=$('device-buy');
+let devicePayment='',deviceNonce='',deviceBusy=false,deviceTarget=0;
 function deviceUpdate(){
+  if(!deviceBusy){devicePayment='';}
   const n=Number(slider.value), current=deviceLimit(), delta=n-current;
   slider.style.setProperty('--pct',(n-3)*100/3+'%');
   slider.setAttribute('aria-valuetext',deviceText(n));
@@ -435,15 +439,46 @@ for(let n=3;n<=6;n++){
   $('device-ticks').append(tick);
 }
 slider.oninput=deviceUpdate;
-$('device-open').onclick=()=>{
-  const current=deviceLimit();
-  $('device-current').textContent=D.devices?'Подключено '+Math.min(current,D.devices.used)+' из '+current+' · данные из сообщения бота':'Актуальный лимит доступен в боте через /devices.';
-  slider.value=current;deviceUpdate();haptic();if(sheet.showModal)sheet.showModal();else botAction('devices');
+$('device-open').onclick=async()=>{
+  if(deviceBusy)return;
+  if(!sheet.showModal)return toast('Обновите приложение Telegram.');
+  const current=deviceLimit();slider.value=current;
+  deviceUpdate();deviceBusy=true;buy.disabled=true;slider.disabled=true;haptic();sheet.showModal();
+  $('device-note').textContent='Проверяем актуальный лимит…';
+  const c=await webCheckout('catalog');
+  deviceBusy=false;slider.disabled=false;
+  if(c.status==='catalog'&&c.devices===true&&Number.isInteger(c.device_limit)&&c.device_limit>=3&&c.device_limit<=6&&validPrice(c.device_price)){
+    liveDeviceLimit=c.device_limit;D.e=c.expires;
+    D.devices={...(D.devices||{}),price:c.device_price,sales:c.ready,used:c.device_used};
+    slider.value=liveDeviceLimit;
+    $('device-current').textContent='Подключено '+Math.min(liveDeviceLimit,c.device_used)+' из '+liveDeviceLimit;
+    deviceUpdate();
+  }else{
+    buy.disabled=true;$('device-note').textContent=c.message||'Нужна активная подписка.';
+  }
 };
 $('device-close').onclick=()=>sheet.close();
 sheet.onclick=e=>{if(e.target===sheet && e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
 $('device-manage').onclick=()=>{sheet.close();botAction('devices')};
-buy.onclick=()=>{if(!buy.disabled){sheet.close();botAction('slots'+slider.value)}};
+
+buy.onclick=async()=>{
+  if(buy.disabled||deviceBusy)return;
+  if(devicePayment)return openPayment(devicePayment);
+  const target=Number(slider.value),expected=(target-deviceLimit())*deviceAddonPrice();
+  if(!deviceNonce||deviceTarget!==target){deviceNonce=newNonce();deviceTarget=target;}
+  deviceBusy=true;buy.disabled=true;slider.disabled=true;buy.textContent='Подождите…';
+  const result=await webCheckout('device',{target,expected,nonce:deviceNonce});
+  deviceBusy=false;slider.disabled=false;
+  if(result.status==='payment'&&result.amount===expected&&paymentURL(result.url)){
+    devicePayment=paymentURL(result.url);buy.disabled=false;buy.textContent='Открыть оплату';
+    $('device-note').textContent='Счёт на '+expected+' ₽ готов. Если ЮKassa не открылась, нажмите кнопку ещё раз.';
+    if(sheet.open)openPayment(devicePayment);
+  }else{
+    deviceUpdate();$('device-note').textContent=result.message||'Не удалось получить счёт. Повторите попытку.';
+  }
+};
+sheet.addEventListener('close',()=>{if(!deviceBusy){devicePayment='';deviceNonce='';}});
+
 function render() {
   const now = Date.now() / 1000, on = D.e && D.e > now, forever = D.e >= 4102444800;
   $('orb').innerHTML = E(on ? '#fff' : 'var(--blue)');
@@ -508,7 +543,7 @@ function subscriptionParts(value) {
   }
   return null;
 }
-const EXPIRED_SUBSCRIPTION='Подписка закончилась. Продлите её в боте. Если уже продлили, заново откройте приложение через /start.';
+const EXPIRED_SUBSCRIPTION='Подписка закончилась. Продлите её в приложении. Если уже продлили, заново откройте приложение через /start.';
 const INACTIVE_SUBSCRIPTION='Нет активной подписки. Откройте бота через /start.';
 function subscriptionExpired(data) {
   // A known expired snapshot is not a usable link; old payloads without
@@ -643,97 +678,132 @@ function promoRenewAction(months,price,code) {
   const action='renew'+months+'_'+price+'_promo_'+code;
   return /^[A-Za-z0-9_-]{1,64}$/.test(action)?action:'';
 }
-const rates=Array.isArray(D.plans)?D.plans:[D.p,null];
-const betaTariffs=D.tariff_version===2;
-const planIds=betaTariffs?["w",1]:[1,3];
-const promoInput=$('promo-code');
-let selected=0,orderReview=false;
-function pay(){
+
+const CHECKOUT_ENDPOINT='https://83.141.64.134:9443/checkout/v1';
+function paymentURL(raw){
+  if(typeof raw!=='string'||raw.length>2048||/[^\x21-\x7e]/.test(raw))return '';
+  try{
+    const u=new URL(raw);
+    return u.protocol==='https:'&&u.host==='yoomoney.ru'&&!u.username&&!u.password&&!u.hash&&
+      ['/checkout/','/payments/','/api-pages/'].some(p=>u.pathname.startsWith(p))?u.href:'';
+  }catch(e){return ''}
+}
+function newNonce(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
+async function webCheckout(action,payload={}){
+  if(typeof tg?.initData!=='string'||!tg.initData)return {status:'error',message:'Откройте Mini App из Telegram заново.'};
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),28000);
+  try{
+    const res=await fetch(CHECKOUT_ENDPOINT,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',
+      redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,initData:tg.initData,...payload}),signal:ctl.signal});
+    const result=await res.json();
+    if(!result||typeof result.status!=='string')throw new Error('response');
+    return result;
+  }catch(e){return {status:'error',message:'Не удалось получить ответ. Повторите попытку здесь: уже созданный счёт не задублируется.'}}
+  finally{clearTimeout(timer)}
+}
+function openPayment(url){
+  if(!paymentURL(url))return;
+  try{tg.openLink(url)}catch(e){toast('Нажмите «Открыть оплату» ещё раз.')}
+}
+let rates=[null,null],catalog=null;
+const planIds=['w','1'], promoInput=$('promo-code');
+let selected=0,orderReview=false,webBusy=false,webQuote=null,webLink='',webNonce='',webError='';
+let checkoutGeneration=0;
+function resetOrder(){
+  orderReview=false;webQuote=null;webLink='';webNonce='';webError='';
+}
+async function pay(){
   haptic();
-  if(!checkout.showModal || !betaTariffs) return botAction('pay');
-  $('paid').hidden=true;
-  $('order').hidden=false;
-  // Promo codes are transient checkout input, never saved in URL or storage.
-  promoInput.value='';
+  if(!checkout.showModal)return toast('Обновите приложение Telegram.');
+  if(webBusy)return;
+  $('paid').hidden=true;$('order').hidden=false;
+  promoInput.value='';selected=0;catalog=null;rates=[null,null];resetOrder();
+  const generation=++checkoutGeneration;webBusy=true;
+  showOrder(false);checkout.showModal();
+  const result=await webCheckout('catalog');
+  if(generation!==checkoutGeneration)return;
+  webBusy=false;
+  if(result.status==='catalog'&&Array.isArray(result.plans)&&result.plans.length===2&&result.plans.every(validPrice)){
+    catalog=result;rates=result.plans.slice();
+    D.p=rates[0];D.e=result.expires;
+    if(result.devices){liveDeviceLimit=result.device_limit;D.devices={...(D.devices||{}),price:result.device_price,sales:result.ready,used:result.device_used};}
+    render();
+  }else webError=result.message||'Оплата временно недоступна.';
   showOrder(false);
-  checkout.showModal();
 }
-function checkoutContext() {
-  const price=rates[selected], months=planIds[selected];
-  const legacy=!betaTariffs || !Array.isArray(D.plans);
-  const ready=Boolean(D.b) && (legacy?!D.paused:D.checkout===true);
-  const forever=D.e>=4102444800;
-  // An old bot payload cannot enable a route it has not announced.
-  const promoEnabled=D.promo_enabled===true && ready && !legacy && validPrice(price) && !forever;
+function updateCheckoutOrder(){
+  const price=rates[selected],days=selected?30:7,next=$('order-next'),note=$('promo-note');
+  const ready=catalog?.ready===true&&D.e<4102444800&&validPrice(price);
+  const promoEnabled=catalog?.promo===true&&ready;
   const promo=promoEnabled?normalizePromo(promoInput.value):{valid:true,code:''};
-  return {price,months,legacy,ready,forever,promoEnabled,promo};
-}
-function updateCheckoutOrder() {
-  const {price,months,legacy,ready,forever,promoEnabled,promo}=checkoutContext();
-  const review=orderReview,next=$('order-next'),note=$('promo-note');
   $('promo-field').hidden=!promoEnabled;
-  if(!promoEnabled) promoInput.value='';
-  promoInput.readOnly=review;
-  promoInput.setAttribute('aria-invalid',String(promoEnabled&&!promo.valid));
-  note.classList.toggle('bad',promoEnabled&&!promo.valid);
-  note.textContent=!promo.valid?'От 1 до 24 символов: латинские буквы и цифры, дефис или подчёркивание. Первый символ — буква или цифра.':
-    promo.code?'Формат корректный. Бот проверит промокод, срок действия и доступность скидки.':
-    'Если есть промокод, бот проверит его и покажет итоговую цену перед оплатой.';
-  $('order-back').textContent=promoEnabled?'Изменить срок или промокод':'Изменить срок';
-  const days=months==="w"?7:months*30;
+  if(!promoEnabled)promoInput.value='';
+  promoInput.readOnly=Boolean(webQuote||webLink||webBusy);
+  promoInput.setAttribute('aria-invalid',String(!promo.valid));
+  note.classList.toggle('bad',!promo.valid);
+  note.textContent=!promo.valid?'Введите 1–24 латинских символа, цифры, дефис или подчёркивание.':
+    'Введите промокод, чтобы увидеть скидку до оплаты.';
+  $('summary').hidden=!webQuote&&!webLink;
+  $('order-back').hidden=!webQuote&&!webLink;
+  $('order-back').textContent='Изменить срок или промокод';
   const end=new Date((Math.max(Number(D.e)||0,Date.now()/1000)+days*86400)*1000);
-  $('summary').textContent=days+' дней · '+(validPrice(price)?price+' ₽'+(promo.code?' до скидки':''):'цена в боте');
-  const standard=!ready?'Оплата пока недоступна. Автосписаний нет.':legacy?'Откройте новое сообщение через /start для актуальных тарифов.':forever?'У вас бессрочная подписка.':'Ориентировочно до '+end.toLocaleDateString('ru-RU')+'. Без автосписаний. Сумма к переводу указана в счёте бота.';
-  $('order-note').textContent=promo.code?'Указана обычная цена до скидки. Бот проверит промокод и покажет скидку и итоговую стоимость. Счёт будет создан только после подтверждения. Без автосписаний.':standard;
-  next.disabled=(!ready&&(review||legacy))||forever||(!legacy&&!validPrice(price))||!promo.valid;
-  next.textContent=!ready&&(review||legacy)?'Оплата недоступна':legacy?'Выбрать тариф в боте':
-    promo.code?(review?'Проверить промокод в боте':'Продолжить'):(review?'Получить счёт в боте':'Продолжить · '+price+' ₽');
-  next.onclick=()=>{
-    // Re-read and validate actual input at click time. Only the authenticated
-    // bot can quote a discount, and the advertised price is only a snapshot.
-    const current=checkoutContext();
-    if(current.forever||(!current.legacy&&!validPrice(current.price))||!current.promo.valid) return;
-    if(!current.legacy&&!orderReview) {
-      if(current.promoEnabled) promoInput.value=current.promo.code;
-      return showOrder(true);
-    }
-    if(!current.ready) return;
-    const action=current.legacy?'pay':current.promo.code?promoRenewAction(current.months,current.price,current.promo.code):'renew'+current.months+'_'+current.price;
-    if(!action) return toast('Проверьте промокод');
-    checkout.close();
-    botAction(action);
+  $('summary').textContent=webQuote?webQuote.days+' дней · '+webQuote.base+' ₽ → '+webQuote.amount+' ₽':days+' дней · '+price+' ₽';
+  $('order-note').textContent=webError||(!catalog?'Проверяем актуальные тарифы…':!ready?'Оплата временно недоступна.':webLink?'Счёт готов. Если ЮKassa не открылась, нажмите кнопку ещё раз.':webQuote?'Проверьте итоговую стоимость перед оплатой.':'Ориентировочно до '+end.toLocaleDateString('ru-RU')+'. Без автосписаний. Вы перейдёте напрямую в ЮKassa.');
+  next.disabled=webBusy||(!ready&&!webLink)||!promo.valid;
+  next.textContent=webBusy?'Подождите…':webLink?'Открыть оплату':webQuote?(webQuote.amount===0?'Активировать бесплатно':'Оплатить '+webQuote.amount+' ₽'):promo.code?'Проверить промокод':ready?'Оплатить '+price+' ₽':'Оплата недоступна';
+  next.onclick=async()=>{
+    if(next.disabled||webBusy)return;
+    if(webLink)return openPayment(webLink);
+    const gen=checkoutGeneration, code=promo.code;
+    const action=webQuote?'confirm':code?'quote':'create';
+    if(!webNonce)webNonce=newNonce();
+    const payload=webQuote?{quote:webQuote.quote}:{plan:planIds[selected],expected:price,...(code?{code}:{nonce:webNonce})};
+    webBusy=true;webError='';showOrder(Boolean(webQuote));
+    const result=await webCheckout(action,payload);
+    if(gen!==checkoutGeneration)return;
+    webBusy=false;
+    if(result.status==='quote'&&typeof result.quote==='string'&&/^w?[a-f0-9]{32}$/.test(result.quote)&&
+      result.base===price&&Number.isSafeInteger(result.amount)&&result.amount>=0&&result.amount<=price&&result.days===days){
+      webQuote=result;
+    }else if(result.status==='payment'&&paymentURL(result.url)&&Number.isSafeInteger(result.amount)&&result.amount>0&&
+      (action==='quote'?result.amount<=price:result.amount===(webQuote?webQuote.amount:price))){
+      webLink=paymentURL(result.url);
+      if(action==='quote')webError='У вас уже есть счёт на '+result.amount+' ₽. Проверьте сумму и нажмите «Открыть оплату».';
+      else openPayment(webLink);
+    }else if(result.status==='free'&&webQuote&&webQuote.amount===0&&Number.isSafeInteger(result.expires)){
+      D.e=result.expires;render();
+      $('order').hidden=true;$('paid').hidden=false;
+      $('paid-note').textContent='Промокод применён. Подписка продлена до '+new Date(D.e*1000).toLocaleDateString('ru-RU')+'. Оплата не нужна.';
+      return;
+    }else webError=result.message||'Не удалось проверить счёт. Не оплачивайте его повторно.';
+    showOrder(Boolean(webQuote));
   };
 }
-promoInput.addEventListener('input',updateCheckoutOrder);
-promoInput.addEventListener('keydown',event=>{
-  if(event.key==='Enter'&&!orderReview) {
-    event.preventDefault();
-    if(!$('order-next').disabled) $('order-next').click();
-  }
-});
+promoInput.addEventListener('input',()=>{webError='';updateCheckoutOrder()});
+promoInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();if(!$('order-next').disabled)$('order-next').click()}});
 function showOrder(review){
   orderReview=review;
-  $('checkout-title').textContent=review?'Проверка заказа':'Продление подписки';
+  $('checkout-title').textContent=review?'Проверка заказа':D.e>Date.now()/1000?'Продление подписки':'Оформление подписки';
   $('order-devices').textContent=deviceText(deviceLimit());
-  $('plans').hidden=review;
-  $('summary').hidden=$('order-back').hidden=!review;
+  $('plans').hidden=Boolean(webQuote||webLink);
   $('plans').replaceChildren(...planIds.map((m,i)=>{
     const tile=document.createElement('button');
+    tile.disabled=webBusy;
     tile.setAttribute('aria-pressed',String(i===selected));
     tile.innerHTML='<b></b><small></small><strong></strong>';
-    tile.firstChild.textContent=betaTariffs?(i?'1 месяц':'1 неделя'):(i?'3 месяца':'1 месяц');
-    tile.lastChild.textContent=validPrice(rates[i])?rates[i]+' ₽':'В боте';
-    const discount=!betaTariffs&&i&&validPrice(rates[0])&&validPrice(rates[1])?3*rates[0]-rates[1]:0;
-    tile.children[1].textContent=discount>0?'Выгода '+discount+' ₽':(m==='w'?7:m*30)+' дней';
-    if(betaTariffs&&i&&rates[1]===49) tile.children[1].innerHTML='30 дней · ориентир <s>79 ₽</s>';
-    if(!betaTariffs&&i && rates[1]===449 && rates[0]===179) tile.children[1].innerHTML='90 дней · <s>539 ₽</s>';
-    tile.onclick=()=>{selected=i;haptic();showOrder(false)};
+    tile.firstChild.textContent=i?'1 месяц':'1 неделя';
+    tile.lastChild.textContent=validPrice(rates[i])?rates[i]+' ₽':'…';
+    tile.children[1].textContent=(m==='w'?7:30)+' дней';
+    if(i&&rates[1]===49)tile.children[1].innerHTML='30 дней · ориентир <s>79 ₽</s>';
+    tile.onclick=()=>{if(webBusy)return;selected=i;resetOrder();haptic();showOrder(false)};
     return tile;
   }));
   updateCheckoutOrder();
 }
-$('order-back').onclick=()=>showOrder(false);
-$('checkout-close').onclick=()=>checkout.close();
+$('order-back').onclick=()=>{if(!webBusy){resetOrder();showOrder(false)}};
+$('checkout-close').onclick=()=>{if(!webBusy)checkout.close()};
+checkout.addEventListener('close',()=>{++checkoutGeneration;webBusy=false;resetOrder()});
 $('change-limit').onclick=()=>{
   checkout.close();
   if(sheet.showModal) sheet.addEventListener('close',()=>{if($('v-home').classList.contains('on'))pay()},{once:true});
