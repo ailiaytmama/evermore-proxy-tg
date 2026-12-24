@@ -275,11 +275,11 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <details class="faq" id="connection-help"><summary>VPN включён, но сайты не открываются</summary>
     <p><b>1. Проверьте интернет.</b> Выключите VPN и откройте обычный сайт. Если без VPN интернет не работает, проверьте сеть и обращайтесь к оператору.</p>
     <p><b>2. Переподключитесь.</b> На мобильном интернете включите авиарежим на 15 секунд и выключите. Снова включите VPN и откройте сайт.</p>
-    <p><b>3. Сравните подключение.</b> В HAPP обновите подписку, попробуйте #1 и #2 одной страны, затем другой сервер. Сравните Wi-Fi и мобильный интернет. Убедитесь, что дата и время установлены автоматически.</p>
-    <p><b>4. Всё ещё не работает?</b> Сообщите в <a class="contact">поддержку</a> оператора, тип сети, страну и номер сервера, версию HAPP/Xray, время сбоя и результат после авиарежима. Не присылайте личную ссылку, ключ или QR-код.</p>
+    <p><b>3. Сравните подключение.</b> В HAPP или Evermore VPN обновите подписку, попробуйте #1 и #2 одной страны, затем другой сервер. Сравните Wi-Fi и мобильный интернет. Убедитесь, что дата и время установлены автоматически.</p>
+    <p><b>4. Всё ещё не работает?</b> Сообщите в <a class="contact">поддержку</a> оператора, тип сети, страну и номер сервера, версию HAPP или Evermore VPN, время сбоя и результат после авиарежима. Не присылайте личную ссылку, ключ или QR-код.</p>
     <p>Пинг не гарантирует, что сайты загружаются. Проверяйте реальный сайт.</p>
   </details>
-  <details class="faq"><summary>Где взять подписку?</summary><p>В третьей вкладке нажмите «Добавить в HAPP» или скопируйте ссылку. Её также выдаёт команда /happ. Для Evermore на Android обновите приложение и вставьте ссылку из /key. После переустановки освободите старое место через /devices.</p></details>
+  <details class="faq"><summary>Где взять подписку?</summary><p>В третьей вкладке нажмите «Добавить в HAPP» или скопируйте ссылку. Её также выдаёт команда /happ. В Evermore VPN для Android нажмите «Вставить из буфера» и используйте ссылку из /key. Версии 1.19 и старше сначала удалите: новая поверх них не ставится. После переустановки освободите старое место через /devices.</p></details>
   <details class="faq"><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» на главной и выберите срок. Когда оплата доступна, перейдите напрямую в ЮKassa. При оплате через ЮKassa выберите доступный способ на странице оплаты. Бот проверит результат автоматически. Автоматических списаний нет. При ручном переводе нажмите «Я оплатил». Если бот выдал временный доступ и 12 часов прошли, заявка остаётся в очереди. Повторно платить не нужно.</p></details>
   <!-- При изменении тарифов, устройств, пробного периода, оплаты, бонусов или обработки данных обновите условия и дату. -->
   <details class="faq" id="terms"><summary>Пользовательское соглашение</summary>
@@ -376,7 +376,8 @@ try {
 // The URL fragment is not authenticated. Never use it to pick an external
 // destination, including APK downloads, Telegram support or payment bot.
 // Populate only verified deployment constants; defaults fail closed.
-const TRUSTED_DESTINATIONS = Object.freeze({bot:'EvermoreVPN_bot',support:'',apk:''});
+const TRUSTED_DESTINATIONS = Object.freeze({bot:'EvermoreVPN_bot',support:'',
+  apk:'https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/vpn-v1.21/EvermoreVPN-1.21.apk'});
 function pinnedHandle(value) {
   return typeof value==='string' && /^[A-Za-z0-9_]{5,32}$/.test(value)?value:'';
 }
@@ -945,7 +946,7 @@ function remoteInstall(os,native,name,url){
     Windows:'HAPP · Windows x64', 'Другие':'Сайт HAPP'
   }[os];
   function keyStep(){
-    const hint=native?'Вставьте ключ в разделе «Ссылка» приложения Evermore VPN.':'На другом устройстве в HAPP нажмите «+» → «Из буфера обмена».';
+    const hint=native?'В приложении Evermore VPN нажмите «Вставить из буфера».':'На другом устройстве в HAPP нажмите «+» → «Из буфера обмена».';
     const advice=unifiedSubscription?(native?' Если не получилось подключиться, напишите в поддержку.':' Резервный адрес уже встроен. Если не получилось, нажмите «Ошибка?».'):' Если не получилось подключиться, нажмите «Ошибка?».';
     screenStep(2,'Ключ для '+name,'Передайте ключ только на своё устройство. '+hint+advice,[
       [native?'Получить ключ в боте':'Скопировать ссылку',native?copyAndroidKey:copySubscription],
@@ -976,17 +977,17 @@ function install(os,remote,native){
   if(os==='iOS') extra.push(['App Store · Другие регионы',()=>openExternal('https://apps.apple.com/us/app/happ-proxy-utility/id6504287215')]);
   if(os==='Windows') extra.push(['Windows ARM64',()=>openExternal(url.replace('x64','arm64'))]);
   const unavailable=native&&!D.a;
-  screenStep(1,name+' · '+os,unavailable?'Скачивание Evermore APK временно недоступно. Если приложение уже установлено, продолжите.':'После установки вернитесь сюда, чтобы '+(native?'получить ключ.':'добавить подписку.'),[
+  screenStep(1,name+' · '+os,unavailable?'Скачивание Evermore APK временно недоступно. Если приложение уже установлено, продолжите.':''+(native?'Если стоит версия 1.19 или старше, сначала удалите её. ':'')+'После установки вернитесь сюда, чтобы '+(native?'получить ключ.':'добавить подписку.'),[
     unavailable?null:[native?'Скачать Evermore APK':'Скачать · '+store,native?openApk:()=>openExternal(url)],
     [name+' установлен →',()=>connect(native)]],extra);
 }
 function connect(native){
-  screenStep(1,native?'Ключ Evermore':'Добавьте подписку',native?'Получите ключ и вставьте его в разделе «Ссылка» приложения Evermore VPN.':('Нажмите «Добавить в HAPP» и разрешите открытие приложения и передачу HWID. '+(unifiedSubscription?'Резервный адрес уже встроен. Если не получилось, нажмите «Ошибка?».':'Если подписка не добавляется, нажмите «Ошибка?».')),[
+  screenStep(1,native?'Ключ Evermore':'Добавьте подписку',native?'Скопируйте ключ из бота и нажмите в Evermore VPN «Вставить из буфера».':('Нажмите «Добавить в HAPP» и разрешите открытие приложения и передачу HWID. '+(unifiedSubscription?'Резервный адрес уже встроен. Если не получилось, нажмите «Ошибка?».':'Если подписка не добавляется, нажмите «Ошибка?».')),[
     [native?'Получить ключ':'Добавить в HAPP',native?copyAndroidKey:addHapp],
     ['Готово',()=>done(native)],native?null:unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(),'danger']],unifiedSubscription&&!native?[['Ошибка?',()=>showBackup()]]:[],'key');
 }
 function done(native){
-  screenStep(2,'Готово!',native?'Нажмите кнопку подключения в Evermore VPN.':'В HAPP откройте профиль Evermore VPN, выберите сервер и нажмите кнопку подключения.',[['На главную',()=>go('home')],['Поддержка',support]],[],'ok');
+  screenStep(2,'Готово!',native?'В Evermore VPN выберите сервер и нажмите кнопку подключения.':'В HAPP откройте профиль Evermore VPN, выберите сервер и нажмите кнопку подключения.',[['На главную',()=>go('home')],['Поддержка',support]],[],'ok');
   confetti();
 }
 function confetti() {
