@@ -14,8 +14,8 @@ class VpnTileService : TileService() {
         when (VpnState.phase.value) {
             VpnPhase.On, VpnPhase.Connecting -> EvermoreVpnService.disconnect(this)
             else -> {
-                if (VpnService.prepare(this) != null || Prefs.url(this).isBlank()) {
-                    // нужно разрешение или ссылка — открываем приложение
+                if (VpnService.prepare(this) != null || Servers.selected(this) == null) {
+                    // нужно разрешение или подписка — открываем приложение
                     val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     if (android.os.Build.VERSION.SDK_INT >= 34) {
                         startActivityAndCollapse(

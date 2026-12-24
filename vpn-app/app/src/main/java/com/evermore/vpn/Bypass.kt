@@ -146,75 +146,73 @@ fun BypassScreen(onClose: (changed: Boolean) -> Unit) {
         Prefs.setBypass(ctx, chosen)
     }
 
-    LiquidBackground(0f) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)
-        ) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glass(Modifier.size(46.dp).clip(CircleShape).clickable { close() }, CircleShape, elevation = 4.dp) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", tint = Palette.text, modifier = Modifier.align(Alignment.Center))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Обход VPN", color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (chosen.isEmpty()) "Все приложения идут через VPN" else "Напрямую: ${chosen.size} ${plural(chosen.size)}",
-                        color = Palette.textDim, fontSize = 13.sp
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glass(Modifier.size(46.dp).clip(CircleShape).clickable { close() }, CircleShape, elevation = 4.dp) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад", tint = Palette.text, modifier = Modifier.align(Alignment.Center))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Обход VPN", color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (chosen.isEmpty()) "Все приложения идут через VPN" else "Напрямую: ${chosen.size} ${plural(chosen.size)}",
+                    color = Palette.textDim, fontSize = 13.sp
+                )
+            }
+        }
+
+        // Поиск
+        Glass(Modifier.fillMaxWidth().height(52.dp), RoundedCornerShape(18.dp), elevation = 4.dp) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Search, null, tint = Palette.textDim)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Найти приложение", color = Palette.textDim, fontSize = 15.sp)
+                    BasicTextField(
+                        query, { query = it }, singleLine = true,
+                        textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
+                        cursorBrush = SolidColor(Palette.fur), modifier = Modifier.fillMaxWidth()
                     )
                 }
+                if (query.isNotEmpty()) Icon(Icons.Rounded.Close, "Очистить", tint = Palette.textDim,
+                    modifier = Modifier.clip(CircleShape).clickable { query = "" }.padding(4.dp))
             }
+        }
 
-            // Поиск
-            Glass(Modifier.fillMaxWidth().height(52.dp), RoundedCornerShape(18.dp), elevation = 4.dp) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Search, null, tint = Palette.textDim)
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text("Найти приложение", color = Palette.textDim, fontSize = 15.sp)
-                        BasicTextField(
-                            query, { query = it }, singleLine = true,
-                            textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
-                            cursorBrush = SolidColor(Palette.fur), modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (query.isNotEmpty()) Icon(Icons.Rounded.Close, "Очистить", tint = Palette.textDim,
-                        modifier = Modifier.clip(CircleShape).clickable { query = "" }.padding(4.dp))
-                }
-            }
-
-            if (!hasUsage) {
-                Spacer(Modifier.height(10.dp))
-                Glass(Modifier.fillMaxWidth().clickable { Apps.askUsage(ctx) }, RoundedCornerShape(18.dp), elevation = 4.dp) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(Palette.fur, Palette.furDark)), CircleShape),
-                            contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Insights, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Частые приложения — наверх", color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Разреши «Доступ к истории использования», и список отсортируется по тому, чем ты пользуешься чаще",
-                                color = Palette.textDim, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-
+        if (!hasUsage) {
             Spacer(Modifier.height(10.dp))
-            val list = apps
-            if (list == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Palette.fur) }
-            } else {
-                val q = query.trim().lowercase()
-                val shown = list.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.contains(q) }
-                // Выбранные — сверху, дальше по частоте использования.
-                val sorted = shown.filter { it.pkg in chosen } + shown.filter { it.pkg !in chosen }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(sorted, key = { it.pkg }) { app ->
-                        AppRow(app, app.pkg in chosen, hasUsage) { toggle(app.pkg) }
+            Glass(Modifier.fillMaxWidth().clickable { Apps.askUsage(ctx) }, RoundedCornerShape(18.dp), elevation = 4.dp) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(Brush.linearGradient(listOf(Palette.fur, Palette.furDark)), CircleShape),
+                        contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Insights, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Частые приложения — наверх", color = Palette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Разреши «Доступ к истории использования», и список отсортируется по тому, чем ты пользуешься чаще",
+                            color = Palette.textDim, fontSize = 12.sp)
                     }
-                    if (sorted.isEmpty()) item {
-                        Text("Ничего не нашлось", color = Palette.textDim, fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth().padding(32.dp))
-                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        val list = apps
+        if (list == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Palette.fur) }
+        } else {
+            val q = query.trim().lowercase()
+            val shown = list.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.contains(q) }
+            // Выбранные — сверху, дальше по частоте использования.
+            val sorted = shown.filter { it.pkg in chosen } + shown.filter { it.pkg !in chosen }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(sorted, key = { it.pkg }) { app ->
+                    AppRow(app, app.pkg in chosen, hasUsage) { toggle(app.pkg) }
+                }
+                if (sorted.isEmpty()) item {
+                    Text("Ничего не нашлось", color = Palette.textDim, fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().padding(32.dp))
                 }
             }
         }

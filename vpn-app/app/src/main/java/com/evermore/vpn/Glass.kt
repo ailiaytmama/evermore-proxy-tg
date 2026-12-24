@@ -19,10 +19,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -116,17 +114,8 @@ fun Glass(
                     listOf(tint.copy(alpha = (0.70f * strength).coerceAtMost(1f)), tint.copy(alpha = (0.42f * strength).coerceAtMost(1f)))
                 )
             )
-            .drawWithContent {
-                drawContent()
-                drawOval(
-                    brush = Brush.verticalGradient(
-                        listOf(Palette.highlight, Color.Transparent),
-                        startY = 0f, endY = size.height * 0.45f
-                    ),
-                    topLeft = Offset(size.width * 0.06f, -size.height * 0.20f),
-                    size = Size(size.width * 0.88f, size.height * 0.55f)
-                )
-            }
+            // Мягкий блик сверху лежит под содержимым, чтобы не бледнел текст.
+            .background(Brush.verticalGradient(0f to Palette.highlight, 0.55f to Color.Transparent))
             .border(
                 1.dp,
                 Brush.linearGradient(

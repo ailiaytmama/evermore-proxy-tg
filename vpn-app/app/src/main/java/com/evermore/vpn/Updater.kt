@@ -50,6 +50,8 @@ object Updater {
 
     suspend fun check(ctx: Context, silent: Boolean = false) = withContext(Dispatchers.IO) {
         if (state.value is UpdState.Downloading) return@withContext
+        // Проверочная сборка — отдельное приложение, обновления основного ей не подходят.
+        if (ctx.packageName.endsWith(".test")) { if (!silent) state.value = UpdState.UpToDate; return@withContext }
         if (!silent) state.value = UpdState.Checking
         try {
             val body = open(API).run {

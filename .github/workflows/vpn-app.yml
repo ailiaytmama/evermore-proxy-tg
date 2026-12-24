@@ -82,7 +82,7 @@ jobs:
 
       - name: Build APK
         working-directory: vpn-app
-        run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease
+        run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
       - name: Collect APK
         run: |

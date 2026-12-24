@@ -47,3 +47,7 @@ __pycache__/
 *.p12
 *.pfx
 .github/evermore-keystore.b64
+
+# Собираются в CI
+vpn-app/app/src/main/jniLibs/
+vpn-app/core/Cargo.lock

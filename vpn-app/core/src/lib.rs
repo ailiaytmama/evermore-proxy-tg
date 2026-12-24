@@ -7,6 +7,7 @@
 //!   evm_tx() / evm_rx() -> байты, отправлено / получено
 //!   evm_last_error() -> строка (освобождать evm_free_string)
 //!   evm_check_url(ss_url) -> 0 если ссылка разбирается
+//!   evm_set_socks(port, user, pass) — локальный SOCKS для следующего запуска
 
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::net::{SocketAddr, TcpStream};
@@ -18,7 +19,18 @@ use base64::Engine;
 use tokio::runtime::Runtime;
 use tun2proxy::{ArgDns, Args, CancellationToken, ProxyParameters, TrafficStatus};
 
-const LOCAL_SOCKS_PORT: u16 = 10808;
+/// Локальный SOCKS движка: порт и, если задан, логин с паролем.
+#[derive(Clone)]
+struct Socks {
+    port: u16,
+    auth: Option<(String, String)>,
+}
+
+static SOCKS: Mutex<Socks> = Mutex::new(Socks { port: 10808, auth: None });
+
+fn socks() -> Socks {
+    SOCKS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static TX: AtomicU64 = AtomicU64::new(0);
@@ -102,14 +114,14 @@ pub fn parse_ss_url(s: &str) -> Result<SsServer, String> {
     Ok(SsServer { host, port, method, password })
 }
 
-fn ss_local_config(srv: &SsServer) -> Result<shadowsocks_service::config::Config, String> {
+fn ss_local_config(srv: &SsServer, port: u16) -> Result<shadowsocks_service::config::Config, String> {
     let json = serde_json::json!({
         "server": srv.host,
         "server_port": srv.port,
         "password": srv.password,
         "method": srv.method,
         "local_address": "127.0.0.1",
-        "local_port": LOCAL_SOCKS_PORT,
+        "local_port": port,
         "mode": "tcp_and_udp",
         "timeout": 300
     })
@@ -170,12 +182,28 @@ static SELFTEST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::ne
 
 async fn socks_connect(host: &str, port: u16) -> Result<tokio::net::TcpStream, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", LOCAL_SOCKS_PORT))
+    let local = socks();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", local.port))
         .await
         .map_err(|e| format!("локальный SOCKS: {e}"))?;
-    s.write_all(&[5, 1, 0]).await.map_err(|e| e.to_string())?;
+    let method = if local.auth.is_some() { 2 } else { 0 };
+    s.write_all(&[5, 1, method]).await.map_err(|e| e.to_string())?;
     let mut b2 = [0u8; 2];
     s.read_exact(&mut b2).await.map_err(|e| format!("SOCKS приветствие: {e}"))?;
+    if b2[1] != method {
+        return Err("SOCKS не принял способ входа".into());
+    }
+    if let Some((user, pass)) = &local.auth {
+        let mut a = vec![1, user.len() as u8];
+        a.extend_from_slice(user.as_bytes());
+        a.push(pass.len() as u8);
+        a.extend_from_slice(pass.as_bytes());
+        s.write_all(&a).await.map_err(|e| e.to_string())?;
+        s.read_exact(&mut b2).await.map_err(|e| format!("SOCKS вход: {e}"))?;
+        if b2[1] != 0 {
+            return Err("SOCKS: неверный пароль".into());
+        }
+    }
     let mut req = vec![5, 1, 0, 3, host.len() as u8];
     req.extend_from_slice(host.as_bytes());
     req.extend_from_slice(&port.to_be_bytes());
@@ -261,9 +289,10 @@ async fn selftest_download() -> (usize, u64) {
     (got, t0.elapsed().as_millis() as u64)
 }
 fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
-    // url пустой → внешний SOCKS (Xray) уже слушает на LOCAL_SOCKS_PORT
+    // url пустой → внешний SOCKS (Xray) уже слушает порт из evm_set_socks
+    let socks = socks();
     let srv = if url.is_empty() { None } else { Some(parse_ss_url(url)?) };
-    let cfg = match &srv { Some(s) => Some(ss_local_config(s)?), None => None };
+    let cfg = match &srv { Some(s) => Some(ss_local_config(s, socks.port)?), None => None };
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -288,7 +317,7 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
     }
 
     // ждём, пока поднимется локальный SOCKS
-    let local: SocketAddr = ([127, 0, 0, 1], LOCAL_SOCKS_PORT).into();
+    let local: SocketAddr = ([127, 0, 0, 1], socks.port).into();
     let started = Instant::now();
     while TcpStream::connect_timeout(&local, Duration::from_millis(200)).is_err() {
         if started.elapsed() > Duration::from_secs(5) {
@@ -300,7 +329,8 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
     }
 
     // 2) TUN → SOCKS5 (весь трафик телефона)
-    let proxy = ProxyParameters::try_from(format!("socks5://127.0.0.1:{LOCAL_SOCKS_PORT}").as_str())
+    let auth = socks.auth.as_ref().map(|(u, p)| format!("{u}:{p}@")).unwrap_or_default();
+    let proxy = ProxyParameters::try_from(format!("socks5://{auth}127.0.0.1:{}", socks.port).as_str())
         .map_err(|e| format!("tun2proxy proxy: {e}"))?;
     let mut args = Args::default();
     args.proxy(proxy)
@@ -416,7 +446,21 @@ pub unsafe extern "C" fn evm_start(ss_url: *const c_char, tun_fd: c_int, mtu: c_
     }
 }
 
-/// Только перенаправление TUN → SOCKS 127.0.0.1:10808 (SOCKS даёт Xray).
+/// Порт и пароль локального SOCKS для следующего запуска. Пустой логин — без пароля.
+/// Логин и пароль — только латиница, цифры и дефис: они идут в адрес socks5://.
+/// # Safety
+/// `user` и `pass` — валидные C-строки.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn evm_set_socks(port: c_int, user: *const c_char, pass: *const c_char) {
+    let text = |p: *const c_char| {
+        if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+    };
+    let (user, pass) = (text(user), text(pass));
+    let auth = if user.is_empty() { None } else { Some((user, pass)) };
+    *SOCKS.lock().unwrap_or_else(|e| e.into_inner()) = Socks { port: port as u16, auth };
+}
+
+/// Только перенаправление TUN → локальный SOCKS (его даёт Xray).
 #[unsafe(no_mangle)]
 pub extern "C" fn evm_start_tun(tun_fd: c_int, mtu: c_int) -> c_int {
     init_logging();
@@ -550,7 +594,22 @@ mod tests {
             "ss://2022-blake3-aes-128-gcm:fM2gIhFrStc5qQch%2BdM4MA%3D%3D@1.2.3.4:8388",
         )
         .unwrap();
-        ss_local_config(&s).unwrap();
+        ss_local_config(&s, 10808).unwrap();
+    }
+
+    /// Самопроверка входит в SOCKS с паролем. Внешний SOCKS передаётся через EVM_SOCKS=порт:логин:пароль.
+    #[test]
+    fn socks_with_password() {
+        let Ok(v) = std::env::var("EVM_SOCKS") else { return };
+        let p: Vec<&str> = v.split(':').collect();
+        let c = |s: &str| CString::new(s).unwrap();
+        let (u, w) = (c(p[1]), c(p[2]));
+        unsafe { evm_set_socks(p[0].parse().unwrap(), u.as_ptr(), w.as_ptr()) };
+        let rt = Runtime::new().unwrap();
+        assert!(rt.block_on(selftest_once()).unwrap() < 8000);
+        let bad = c("nope");
+        unsafe { evm_set_socks(p[0].parse().unwrap(), u.as_ptr(), bad.as_ptr()) };
+        assert!(rt.block_on(selftest_once()).is_err());
     }
 
     #[test]

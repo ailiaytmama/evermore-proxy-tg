@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URLDecoder
 
 /** Rust-движок (libevermorevpn.so): Shadowsocks-2022 + перенаправление TUN. */
 interface CoreLib : Library {
@@ -21,6 +20,7 @@ interface CoreLib : Library {
     fun evm_free_string(p: Pointer?)
     fun evm_check_url(url: String): Int
     fun evm_start_tun(tunFd: Int, mtu: Int): Int
+    fun evm_set_socks(port: Int, user: String, pass: String)
     fun evm_log(line: String)
     fun evm_selftest(): Long
     fun evm_logs(): Pointer?
@@ -31,6 +31,8 @@ object Core {
 
     fun start(url: String, fd: Int, mtu: Int) = lib.evm_start(url, fd, mtu)
     fun startTun(fd: Int, mtu: Int) = lib.evm_start_tun(fd, mtu)
+    /** Порт и пароль локального SOCKS. Пустой пароль — для встроенного движка. */
+    fun setSocks(s: Profile.Socks, auth: Boolean) = lib.evm_set_socks(s.port, if (auth) s.user else "", if (auth) s.pass else "")
     fun log(line: String) = try { lib.evm_log(line) } catch (_: Throwable) {}
     fun stop() = lib.evm_stop()
     fun isRunning() = lib.evm_is_running() == 1
@@ -60,18 +62,20 @@ object VpnState {
     val totalUp = MutableStateFlow(0L)
     val totalDown = MutableStateFlow(0L)
     val error = MutableStateFlow("")
+    /** Название сервера, к которому подключены сейчас. */
+    val server = MutableStateFlow("")
     /** -1 проверяется, 0 не отвечает, >0 мс */
     val selftest = MutableStateFlow(-1L)
 }
 
-/** Ссылка на сервер хранится только на телефоне. */
+/** Настройки. Серверы хранит [Servers]. */
 object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("evermore", Context.MODE_PRIVATE)
-    fun url(c: Context): String = sp(c).getString("ss_url", "") ?: ""
+    /** Единственная ссылка из версий до 1.20. */
+    fun oldUrl(c: Context): String = sp(c).getString("ss_url", "") ?: ""
     /** Приложения, которые ходят в интернет напрямую, мимо VPN. */
     fun bypass(c: Context): Set<String> = sp(c).getStringSet("bypass", emptySet())?.toSet() ?: emptySet()
     fun setBypass(c: Context, v: Set<String>) = sp(c).edit().putStringSet("bypass", v.toSet()).apply()
-    fun setUrl(c: Context, v: String) = sp(c).edit().putString("ss_url", v.trim()).apply()
     /** true — Xray (основной, умеет дробить пакеты), false — встроенный Shadowsocks */
     fun useXray(c: Context) = sp(c).getBoolean("xray3", true)
     fun setUseXray(c: Context, v: Boolean) = sp(c).edit().putBoolean("xray3", v).apply()
@@ -81,26 +85,6 @@ object Prefs {
     fun setFrag(c: Context, v: Boolean) = sp(c).edit().putBoolean("frag", v).apply()
     fun mux(c: Context) = sp(c).getBoolean("mux", false)
     fun setMux(c: Context, v: Boolean) = sp(c).edit().putBoolean("mux", v).apply()
-}
-
-data class ServerInfo(val name: String, val host: String, val port: Int, val method: String, val ws: Boolean = false)
-
-fun parseServer(url: String): ServerInfo? {
-    if (url.startsWith("vless://") || url.startsWith("vmess://")) return XrayEngine.parse(url)?.let {
-        ServerInfo(url.substringAfter('#', "Evermore VPN").let { n -> URLDecoder.decode(n, "UTF-8") }.ifBlank { "Evermore VPN" },
-            it.host, it.port, it.method, true)
-    }
-    if (!url.startsWith("ss://")) return null
-    return try {
-        val name = url.substringAfter('#', "Evermore VPN").let { URLDecoder.decode(it, "UTF-8") }
-        val main = url.removePrefix("ss://").substringBefore('#').substringBefore('?').trimEnd('/')
-        val hostPort = main.substringAfterLast('@')
-        val user = URLDecoder.decode(main.substringBeforeLast('@'), "UTF-8")
-        val method = if (user.contains(':')) user.substringBefore(':') else "shadowsocks"
-        val host = hostPort.substringBeforeLast(':').trim('[', ']')
-        val port = hostPort.substringAfterLast(':').toInt()
-        ServerInfo(name.ifBlank { "Evermore VPN" }, host, port, method, url.substringBefore('#').contains("type=ws"))
-    } catch (_: Exception) { null }
 }
 
 /** Пинг = время TCP-подключения к серверу (приложение само идёт мимо VPN). */

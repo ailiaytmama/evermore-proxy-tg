@@ -18,24 +18,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 
 class EvermoreVpnService : VpnService() {
 
     companion object {
         const val ACTION_CONNECT = "com.evermore.vpn.CONNECT"
         const val ACTION_DISCONNECT = "com.evermore.vpn.DISCONNECT"
+        const val ACTION_RESTART = "com.evermore.vpn.RESTART"
         private const val CHANNEL = "evermore_vpn"
         private const val NOTIF_ID = 7
 
         fun connect(c: Context) {
-            val i = Intent(c, EvermoreVpnService::class.java).setAction(ACTION_CONNECT)
-            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
+            c.startForegroundService(Intent(c, EvermoreVpnService::class.java).setAction(ACTION_CONNECT))
         }
 
-        /** Переподключиться, чтобы применить новый список обхода. */
+        /** Переподключиться: сменился сервер или список обхода. Трафик в это время ждёт, а не идёт мимо VPN. */
         fun restart(c: Context) {
-            disconnect(c)
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ connect(c) }, 1200)
+            c.startForegroundService(Intent(c, EvermoreVpnService::class.java).setAction(ACTION_RESTART))
         }
 
         fun disconnect(c: Context) {
@@ -46,70 +48,106 @@ class EvermoreVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var statsJob: Job? = null
 
+    /** Запуск и остановка движка идут строго по очереди. */
+    private val lock = Mutex()
+    /** Номер последней команды: устаревшая команда замечает, что её отменили, и ничего не меняет. */
+    private val turn = AtomicInteger()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DISCONNECT -> { stopVpn(); return START_NOT_STICKY }
-            else -> startVpn()
+            ACTION_RESTART -> startVpn(force = true)
+            else -> startVpn(force = false)
         }
         return START_STICKY
     }
 
-    private fun startVpn() {
+    private fun startVpn(force: Boolean) {
         startForegroundCompat(buildNotification("Подключение…"))
-        if (VpnState.phase.value == VpnPhase.On || VpnState.phase.value == VpnPhase.Connecting) return
+        val phase = VpnState.phase.value
+        if (!force && (phase == VpnPhase.On || phase == VpnPhase.Connecting)) {
+            if (phase == VpnPhase.On) updateNotification(connectedText())
+            return
+        }
+        val my = turn.incrementAndGet()
         VpnState.phase.value = VpnPhase.Connecting
         VpnState.error.value = ""
         VpnState.selftest.value = -1
+        requestTileUpdate()
         scope.launch {
-            val url = Prefs.url(this@EvermoreVpnService)
-            if (url.isBlank()) { fail("Сначала вставь ссылку на сервер"); return@launch }
-            try {
-                val builder = Builder()
-                    .setSession("Evermore VPN")
-                    .setMtu(1500)
-                    .addAddress("10.88.0.2", 30)
-                    .addRoute("0.0.0.0", 0)
-                    .addAddress("fd88::2", 126)
-                    .addRoute("::", 0)
-                    .addDnsServer("8.8.8.8")
-                    .addDisallowedApplication(packageName)
-                // Обход VPN: выбранные приложения идут напрямую.
-                var skipped = 0
-                for (pkg in Prefs.bypass(this@EvermoreVpnService)) {
-                    try { builder.addDisallowedApplication(pkg); skipped++ } catch (_: Exception) {}
+            lock.withLock {
+                if (turn.get() != my) return@withLock
+                val err = try { connectNow() } catch (e: Exception) { e.message ?: "Ошибка" }
+                if (turn.get() != my) { stopEngine(); return@withLock }
+                if (err != null) {
+                    stopEngine()
+                    VpnState.error.value = err
+                    finish(VpnPhase.Error)
+                    return@withLock
                 }
-                if (skipped > 0) Core.log("Обход VPN: $skipped прил. напрямую")
-                if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
-                val pfd = builder.establish() ?: run { fail("Нет разрешения на VPN"); return@launch }
-                xray = Prefs.useXray(this@EvermoreVpnService) || XrayEngine.isWs(url)
-                if (xray) {
-                    val err = XrayEngine.start(this@EvermoreVpnService, url, Prefs.mux(this@EvermoreVpnService), Prefs.frag(this@EvermoreVpnService))
-                    if (err != null) { pfd.close(); fail(err); return@launch }
-                }
-                val fd = pfd.detachFd()
-                val rc = if (xray) Core.startTun(fd, 1500) else Core.start(url, fd, 1500)
-                if (rc != 0) { fail(Core.lastError().ifBlank { "Не удалось запустить (код $rc)" }); return@launch }
                 VpnState.since.value = System.currentTimeMillis()
                 VpnState.phase.value = VpnPhase.On
-                updateNotification("Подключено")
+                updateNotification(connectedText())
                 requestTileUpdate()
-                startStats()
-            } catch (e: Exception) {
-                fail(e.message ?: "Ошибка")
+                startStats(my)
             }
         }
     }
 
-    @Volatile private var xray = false
+    private fun connectedText() = "Подключено" + (VpnState.server.value.ifBlank { null }?.let { " · $it" } ?: "")
 
-    private fun startStats() {
+    /** Возвращает текст ошибки или null. */
+    private fun connectNow(): String? {
+        val server = Servers.selected(this) ?: return "Сначала добавь подписку"
+        val builder = Builder()
+            .setSession("Evermore VPN")
+            .setMtu(1500)
+            .addAddress("10.88.0.2", 30)
+            .addRoute("0.0.0.0", 0)
+            .addAddress("fd88::2", 126)
+            .addRoute("::", 0)
+            .addDnsServer("8.8.8.8")
+            .addDisallowedApplication(packageName)
+        // Обход VPN: выбранные приложения идут напрямую.
+        var skipped = 0
+        for (pkg in Prefs.bypass(this)) {
+            try { builder.addDisallowedApplication(pkg); skipped++ } catch (_: Exception) {}
+        }
+        if (skipped > 0) Core.log("Обход VPN: $skipped прил. напрямую")
+        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
+        // Новый туннель создаём до остановки старого движка: при смене сервера трафик не утекает мимо VPN.
+        val pfd = builder.establish() ?: return "Нет разрешения на VPN"
+        stopEngine()
+        val socks = XrayEngine.newSocks()
+        val xray = Prefs.useXray(this) || !server.raw.startsWith("ss://")
+        Core.setSocks(socks, auth = xray)
+        if (xray) XrayEngine.start(this, server, socks, Prefs.mux(this), Prefs.frag(this))?.let { pfd.close(); return it }
+        usesXray = xray
+        val fd = pfd.detachFd()
+        val rc = if (xray) Core.startTun(fd, 1500) else Core.start(server.raw, fd, 1500)
+        if (rc != 0) return Core.lastError().ifBlank { "Не удалось запустить (код $rc)" }
+        VpnState.server.value = server.name
+        return null
+    }
+
+    @Volatile private var usesXray = false
+
+    private fun startStats(my: Int) {
         statsJob?.cancel()
         statsJob = scope.launch {
             var lastTx = 0L; var lastRx = 0L
             while (isActive) {
                 delay(1000)
-                if (!Core.isRunning() || (xray && !XrayEngine.isAlive())) {
-                    fail(Core.lastError().ifBlank { "Соединение прервано" })
+                if (turn.get() != my) break
+                if (!Core.isRunning() || (usesXray && !XrayEngine.isAlive())) {
+                    if (!turn.compareAndSet(my, my + 1)) break
+                    lock.withLock {
+                        stopEngine()
+                        if (turn.get() == my + 1) {
+                            VpnState.error.value = Core.lastError().ifBlank { "Соединение прервано" }
+                            finish(VpnPhase.Error)
+                        }
+                    }
                     break
                 }
                 val tx = Core.tx(); val rx = Core.rx()
@@ -122,31 +160,43 @@ class EvermoreVpnService : VpnService() {
         }
     }
 
-    private fun fail(msg: String) {
-        VpnState.error.value = msg
-        stopVpn(error = true)
-    }
-
-    private fun stopVpn(error: Boolean = false) {
-        statsJob?.cancel()
+    private fun stopEngine() {
         try { Core.stop() } catch (_: Throwable) {}
         XrayEngine.stop()
-        VpnState.phase.value = if (error) VpnPhase.Error else VpnPhase.Off
+    }
+
+    private fun finish(phase: VpnPhase) {
+        VpnState.phase.value = phase
+        VpnState.upSpeed.value = 0; VpnState.downSpeed.value = 0
+        VpnState.server.value = ""
+        requestTileUpdate()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun stopVpn() {
+        val my = turn.incrementAndGet()
+        statsJob?.cancel()
+        VpnState.phase.value = VpnPhase.Off
         VpnState.upSpeed.value = 0; VpnState.downSpeed.value = 0
         requestTileUpdate()
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
-        stopSelf()
+        scope.launch {
+            lock.withLock {
+                stopEngine()
+                if (turn.get() == my) finish(VpnPhase.Off)
+            }
+        }
     }
 
     override fun onRevoke() { stopVpn() }
 
     override fun onDestroy() {
+        turn.incrementAndGet()
+        scope.coroutineContext[Job]?.cancel()
         if (VpnState.phase.value == VpnPhase.On || VpnState.phase.value == VpnPhase.Connecting) {
-            try { Core.stop() } catch (_: Throwable) {}
-            XrayEngine.stop()
+            stopEngine()
             VpnState.phase.value = VpnPhase.Off
         }
-        scope.coroutineContext[Job]?.cancel()
         super.onDestroy()
     }
 
