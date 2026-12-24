@@ -153,6 +153,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #v-setup .stage{min-height:180px;overflow:hidden}
 #v-setup .btn,#options{position:relative}
 .inline,.contact{color:var(--blue);font:inherit;background:none;border:0;cursor:pointer;padding:10px}
+#connection-help-open{flex:none;min-height:44px;margin-top:8px}
 .contact{text-decoration:underline;padding:0}
 #restart{align-self:flex-start}
 #options{display:flex;flex-direction:column;align-items:center}
@@ -213,6 +214,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   </div>
   <button class="btn" onclick="pay()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Продлить подписку<span class="sp" id="price"></span></button>
   <button class="btn ghost" onclick="go('setup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 16l-4 4M15 9l3-3M10 7l7 7-3 3a3 3 0 01-4 0l-3-3a3 3 0 010-4z"/></svg>Установка и настройка</button>
+  <button class="inline" id="connection-help-open" type="button" aria-controls="connection-help" onclick="showConnectionHelp()">Не работает VPN?</button>
 </section>
 
 <!-- Установка -->
@@ -270,7 +272,13 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <p>Расскажите о проблеме в <a class="contact">поддержке</a>. Укажите модель устройства и шаги, после которых появилась ошибка. Мы разберёмся в причине и за подтверждённый баг начислим до <b>30 бесплатных дней</b> на ваш аккаунт.</p>
     <p>Не присылайте личную ссылку, ключи и пароли. Перед отправкой скриншота скройте их.</p>
   </details>
-  <details class="faq"><summary>VPN включён, но сайты не открываются</summary><p>Проверьте интернет без VPN и автоматическую настройку времени. Обновите подписку в HAPP и подключитесь снова. Если проблема осталась, напишите в <a class="contact">поддержку</a>.</p></details>
+  <details class="faq" id="connection-help"><summary>VPN включён, но сайты не открываются</summary>
+    <p><b>1. Проверьте интернет.</b> Выключите VPN и откройте обычный сайт. Если без VPN интернет не работает, проверьте сеть и обращайтесь к оператору.</p>
+    <p><b>2. Переподключитесь.</b> На мобильном интернете включите авиарежим на 15 секунд и выключите. Снова включите VPN и откройте сайт.</p>
+    <p><b>3. Сравните подключение.</b> В HAPP обновите подписку, попробуйте #1 и #2 одной страны, затем другой сервер. Сравните Wi-Fi и мобильный интернет. Убедитесь, что дата и время установлены автоматически.</p>
+    <p><b>4. Всё ещё не работает?</b> Сообщите в <a class="contact">поддержку</a> оператора, тип сети, страну и номер сервера, версию HAPP/Xray, время сбоя и результат после авиарежима. Не присылайте личную ссылку, ключ или QR-код.</p>
+    <p>Пинг не гарантирует, что сайты загружаются. Проверяйте реальный сайт.</p>
+  </details>
   <details class="faq"><summary>Где взять подписку?</summary><p>В третьей вкладке нажмите «Добавить в HAPP» или скопируйте ссылку. Её также выдаёт команда /happ. Для Evermore на Android обновите приложение и вставьте ссылку из /key. После переустановки освободите старое место через /devices.</p></details>
   <details class="faq"><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» на главной и выберите срок. Когда оплата доступна, перейдите напрямую в ЮKassa. При оплате через ЮKassa выберите доступный способ на странице оплаты. Бот проверит результат автоматически. Автоматических списаний нет. При ручном переводе нажмите «Я оплатил». Если бот выдал временный доступ и 12 часов прошли, заявка остаётся в очереди. Повторно платить не нужно.</p></details>
   <!-- При изменении тарифов, устройств, пробного периода, оплаты, бонусов или обработки данных обновите условия и дату. -->
@@ -656,6 +664,13 @@ function go(v) {
   haptic();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+function showConnectionHelp() {
+  go('help');
+  const detail=$('connection-help');
+  detail.open=true;
+  detail.querySelector('summary').focus({preventScroll:true});
+  detail.scrollIntoView({block:'start'});
+}
 
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1800); }
 function openExternal(url) { if (tg) tg.openLink(url); else window.open(url, '_blank','noopener,noreferrer'); }
