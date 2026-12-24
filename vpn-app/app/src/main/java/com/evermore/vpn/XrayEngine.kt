@@ -36,13 +36,13 @@ object XrayEngine {
     }
 
     /** Запустить Xray и дождаться, пока откроется SOCKS. Возвращает текст ошибки или null. */
-    fun start(ctx: Context, server: Server, local: Profile.Socks, mux: Boolean, frag: Boolean): String? {
+    fun start(ctx: Context, server: Server, local: Profile.Socks, mux: Boolean, frag: Boolean, verbose: Boolean): String? {
         stop()
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         if (!bin.exists()) return "В приложении нет движка Xray"
         val cfg = File(ctx.filesDir, "xray.json")
         try {
-            cfg.writeText(Profile.config(server, local, mux, frag) { domain ->
+            cfg.writeText(Profile.config(server, local, mux, frag, verbose) { domain ->
                 try { InetAddress.getAllByName(domain).let { a -> (a.firstOrNull { it.address.size == 4 } ?: a.first()).hostAddress } }
                 catch (_: Exception) { null }
             }.toString())

@@ -99,13 +99,13 @@ class EvermoreVpnService : VpnService() {
     /** Возвращает текст ошибки или null. */
     private fun connectNow(): String? {
         val server = Servers.selected(this) ?: return "Сначала добавь подписку"
+        // Адрес IPv6 не добавляем намеренно: Android тогда сам блокирует IPv6, мимо VPN он не уходит,
+        // а приложения сразу идут по IPv4. Раньше они ждали ответа IPv6 по 1–2 секунды: у серверов его нет.
         val builder = Builder()
             .setSession("Evermore VPN")
             .setMtu(1500)
             .addAddress("10.88.0.2", 30)
             .addRoute("0.0.0.0", 0)
-            .addAddress("fd88::2", 126)
-            .addRoute("::", 0)
             .addDnsServer("8.8.8.8")
             .addDisallowedApplication(packageName)
         // Обход VPN: выбранные приложения идут напрямую.
@@ -121,7 +121,7 @@ class EvermoreVpnService : VpnService() {
         val socks = XrayEngine.newSocks()
         val xray = Prefs.useXray(this) || !server.raw.startsWith("ss://")
         Core.setSocks(socks, auth = xray)
-        if (xray) XrayEngine.start(this, server, socks, Prefs.mux(this), Prefs.frag(this))?.let { pfd.close(); return it }
+        if (xray) XrayEngine.start(this, server, socks, Prefs.mux(this), Prefs.frag(this), Prefs.verbose(this))?.let { pfd.close(); return it }
         usesXray = xray
         val fd = pfd.detachFd()
         val rc = if (xray) Core.startTun(fd, 1500) else Core.start(server.raw, fd, 1500)

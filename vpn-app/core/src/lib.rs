@@ -228,15 +228,24 @@ async fn socks_connect(host: &str, port: u16) -> Result<tokio::net::TcpStream, S
     Ok(s)
 }
 
-/// Тест 1: маленький запрос. Возвращает мс.
+/// Тест 1: маленький запрос. Возвращает мс — время ответа по уже открытому соединению.
+/// Первый запрос включает установку соединения, поэтому задержку меряем вторым.
 async fn selftest_once() -> Result<u64, String> {
+    let mut s = socks_connect("www.gstatic.com", 80).await?;
+    let first = probe(&mut s).await?;
+    match tokio::time::timeout(Duration::from_secs(3), probe(&mut s)).await {
+        Ok(Ok(ms)) => Ok(ms.min(first)),
+        _ => Ok(first),
+    }
+}
+
+async fn probe(s: &mut tokio::net::TcpStream) -> Result<u64, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let t0 = Instant::now();
-    let mut s = socks_connect("www.gstatic.com", 80).await?;
-    s.write_all(b"GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n")
+    s.write_all(b"GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: keep-alive\r\n\r\n")
         .await
         .map_err(|e| e.to_string())?;
-    let mut buf = [0u8; 64];
+    let mut buf = [0u8; 2048];
     let n = s.read(&mut buf).await.map_err(|e| format!("ответ сервера: {e}"))?;
     if n == 0 {
         return Err("сервер закрыл соединение (неверный ключ или сервер не пускает)".into());

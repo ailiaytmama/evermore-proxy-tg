@@ -282,7 +282,7 @@ object Profile {
      * Готовый конфиг Xray. Из присланного JSON остаются серверы, маршруты и DNS,
      * а локальный вход, журнал и служебные порты — всегда свои.
      */
-    fun config(server: Server, socks: Socks, mux: Boolean = false, frag: Boolean = true, resolve: (String) -> String? = { null }): JSONObject {
+    fun config(server: Server, socks: Socks, mux: Boolean = false, frag: Boolean = true, verbose: Boolean = false, resolve: (String) -> String? = { null }): JSONObject {
         val src = if (server.raw.startsWith("{")) JSONObject(server.raw) else
             obj("outbounds" to JSONArray().put(outbound(server.raw)!!.second.put("tag", "proxy"))
                 .put(obj("tag" to "direct", "protocol" to "freedom")))
@@ -326,7 +326,7 @@ object Profile {
             "settings" to obj("udp" to true, "auth" to "password",
                 "accounts" to JSONArray().put(obj("user" to socks.user, "pass" to socks.pass))))
         inbound.put("sniffing", was?.optJSONObject("sniffing") ?: obj("enabled" to false))
-        return cfg.put("log", obj("loglevel" to "info", "access" to "none"))
+        return cfg.put("log", obj("loglevel" to if (verbose) "info" else "warning", "access" to "none"))
             .put("inbounds", JSONArray().put(inbound)).put("outbounds", outs)
     }
 
@@ -341,16 +341,20 @@ object Profile {
         val ws = st.optString("network").lowercase() in setOf("ws", "websocket")
         val plain = open && ((proto == "vmess" || proto == "vless") && ws || proto == "shadowsocks")
         if (!plain) return
-        if (main.optJSONObject("mux")?.optBoolean("enabled") != true && (proto != "shadowsocks" || mux))
-            main.put("mux", obj("enabled" to true, "concurrency" to if (ws) 16 else 8, "xudpConcurrency" to if (ws) 16 else 8, "xudpProxyUDP443" to "reject"))
+        // concurrency 1: готовое соединение с сервером переиспользуется, но не делится. Если пустить несколько
+        // потоков в одно, видео на паузе останавливает их все. Движку для этого нужна xray-mux.patch.
+        if (proto != "shadowsocks" || mux)
+            main.put("mux", obj("enabled" to true, "concurrency" to 1, "xudpConcurrency" to 16, "xudpProxyUDP443" to "reject"))
         val so = st.optJSONObject("sockopt") ?: JSONObject().also { st.put("sockopt", it) }
         so.put("tcpNoDelay", true)
         // Shadowsocks-2022 обязан получить заголовок одним куском: с дроблением сервер рвёт соединение.
         val whole = proto == "shadowsocks" && main.toString().contains("\"2022-")
         if (frag && !whole && so.optString("dialerProxy").isBlank()) {
             so.put("dialerProxy", FRAG)
+            // Режем только первый пакет, открытый HTTP-запрос. Дальше всё уже зашифровано, а дробление
+            // второго и третьего пакетов добавляло к каждому новому соединению около 0,45 с.
             outs.put(obj("tag" to FRAG, "protocol" to "freedom",
-                "settings" to obj("domainStrategy" to "UseIP", "fragment" to obj("packets" to "1-3", "length" to "10-40", "interval" to "3-8")),
+                "settings" to obj("domainStrategy" to "UseIP", "fragment" to obj("packets" to "1-1", "length" to "10-40", "interval" to "3-8")),
                 "streamSettings" to obj("sockopt" to obj("tcpNoDelay" to true))))
         }
         main.put("streamSettings", st)

@@ -63,6 +63,7 @@ jobs:
           git -C "$RUNNER_TEMP/xray" fetch --depth 1 https://github.com/XTLS/Xray-core 676eaf66f8f05d4d558ee7a74b4736623d3feeb9
           git -C "$RUNNER_TEMP/xray" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/xray" rev-parse HEAD)" = "676eaf66f8f05d4d558ee7a74b4736623d3feeb9"
+          git -C "$RUNNER_TEMP/xray" apply --verbose "$GITHUB_WORKSPACE/vpn-app/xray-mux.patch"
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:

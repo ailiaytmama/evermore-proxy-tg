@@ -3,6 +3,8 @@
 
   XRAY=/путь/к/xray python3 vpn-app/test-engine.py
 
+Нужен Xray, собранный с xray-mux.patch: с обычным не пройдёт проверка паузы видео.
+
 Поднимает локальный сервер со всеми протоколами, просит код приложения собрать
 конфиги (ProfileTest.exportForEngine), запускает каждый и качает через него
 тестовый файл по TCP и пакет по UDP.
@@ -27,6 +29,12 @@ def pair(text):
 
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/video':  # длинный поток для проверки паузы
+            self.send_response(200); self.end_headers()
+            try:
+                for _ in range(80): self.wfile.write(BODY)
+            except OSError: pass
+            return
         self.send_response(200); self.send_header('Content-Length', str(len(BODY))); self.end_headers(); self.wfile.write(BODY)
 
     def log_message(self, *a): pass
@@ -135,6 +143,18 @@ def tcp(port):
     return round((time.time() - t) * 1000)
 
 
+def paused_video(port):
+    """Плеер открыл два видео и перестал читать: остальные соединения обязаны работать."""
+    held = []
+    for _ in range(2):
+        s, _ = socks(port, 1); s.sendall(b'GET /video HTTP/1.1\r\nHost: t\r\n\r\n'); held.append(s)
+    time.sleep(1)
+    try:
+        for _ in range(3): tcp(port)
+    except OSError as e: raise AssertionError('видео на паузе остановило остальные соединения') from e
+    finally: [s.close() for s in held]
+
+
 def udp_check(port):
     s, relay = socks(port, 3)
     u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(6)
@@ -157,8 +177,8 @@ try:
         clog = open(DIR/f'client-{i}.log', 'w+')
         p = subprocess.Popen([XRAY, 'run', '-c', DIR/'c.json'], stdout=clog, stderr=clog)
         try:
-            wait(21000 + i); ms = tcp(21000 + i); udp_check(21000 + i)
-            print(f'PASS {c["name"]}: 300 КБ за {ms} мс, UDP есть')
+            wait(21000 + i); ms = tcp(21000 + i); udp_check(21000 + i); paused_video(21000 + i)
+            print(f'PASS {c["name"]}: 300 КБ за {ms} мс, UDP есть, пауза видео не мешает')
         except (Exception, SystemExit) as e:
             bad += 1; clog.seek(0)
             print(f'FAIL {c["name"]}: {type(e).__name__} {e}\n' + ''.join(clog.readlines()[-8:]))

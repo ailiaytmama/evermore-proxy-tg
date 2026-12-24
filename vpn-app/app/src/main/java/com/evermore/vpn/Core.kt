@@ -83,6 +83,9 @@ object Prefs {
     fun setAdvanced(c: Context, v: Boolean) = sp(c).edit().putBoolean("advanced", v).apply()
     fun frag(c: Context) = sp(c).getBoolean("frag", true)
     fun setFrag(c: Context, v: Boolean) = sp(c).edit().putBoolean("frag", v).apply()
+    /** Писать в журнал каждое соединение движка: нужно только для разбора проблем. */
+    fun verbose(c: Context) = sp(c).getBoolean("verbose", false)
+    fun setVerbose(c: Context, v: Boolean) = sp(c).edit().putBoolean("verbose", v).apply()
     fun mux(c: Context) = sp(c).getBoolean("mux", false)
     fun setMux(c: Context, v: Boolean) = sp(c).edit().putBoolean("mux", v).apply()
 }

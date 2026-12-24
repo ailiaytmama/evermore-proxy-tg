@@ -102,9 +102,11 @@ private fun Engine() {
     var xray by remember { mutableStateOf(Prefs.useXray(ctx)) }
     var frag by remember { mutableStateOf(Prefs.frag(ctx)) }
     var mux by remember { mutableStateOf(Prefs.mux(ctx)) }
+    var verbose by remember { mutableStateOf(Prefs.verbose(ctx)) }
     Glass(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), elevation = 0.dp) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
             ToggleRow("Дробить пакеты", "Для VMess и Shadowsocks без TLS. Применится при следующем подключении", frag) { frag = it; Prefs.setFrag(ctx, it) }
+            ToggleRow("Подробный журнал", "Каждое соединение движка. Включай, только если просит поддержка", verbose) { verbose = it; Prefs.setVerbose(ctx, it) }
             ToggleRow("Mux для Shadowsocks", "Меньше соединений к серверу", mux) { mux = it; Prefs.setMux(ctx, it) }
             ToggleRow("Shadowsocks через Xray", "Выключи, чтобы использовать встроенный движок", xray) { xray = it; Prefs.setUseXray(ctx, it) }
         }

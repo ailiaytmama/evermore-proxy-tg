@@ -67,6 +67,8 @@ class ProfileTest {
     @Test fun onlyPlainVmessIsTuned() {
         fun main(out: String) = Profile.config(Profile.parse(json("a", out))!!, socks).getJSONArray("outbounds").getJSONObject(0)
         assertEquals("evermore-frag", main(ws).getJSONObject("streamSettings").getJSONObject("sockopt").getString("dialerProxy"))
+        // Одно соединение — один поток, даже если сервер прислал другое число.
+        assertEquals(1, main(ws.dropLast(1) + ""","mux":{"enabled":true,"concurrency":8}}""").getJSONObject("mux").getInt("concurrency"))
         assertFalse(main(grpc).has("mux"))
         assertFalse(main(grpc).getJSONObject("streamSettings").has("sockopt"))
         assertTrue(main(wg).getJSONObject("settings").getBoolean("noKernelTun"))
