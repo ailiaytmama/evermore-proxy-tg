@@ -487,11 +487,7 @@ def apk_url():
 
 
 def support_url():
-    o = owner_id()
-    ou = user(o) if o else None
-    if ou and ou["username"]:
-        return f"https://t.me/{ou['username']}"
-    return f"https://t.me/{bot_username()}?start=help"
+    return "https://t.me/TimoshaLSD"
 
 
 def prices():

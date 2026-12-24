@@ -376,7 +376,7 @@ try {
 // The URL fragment is not authenticated. Never use it to pick an external
 // destination, including APK downloads, Telegram support or payment bot.
 // Populate only verified deployment constants; defaults fail closed.
-const TRUSTED_DESTINATIONS = Object.freeze({bot:'EvermoreVPN_bot',support:'',
+const TRUSTED_DESTINATIONS = Object.freeze({bot:'EvermoreVPN_bot',support:'TimoshaLSD',
   apk:'https://github.com/ailiaytmama/evermore-proxy-tg/releases/download/vpn-v1.21/EvermoreVPN-1.21.apk'});
 function pinnedHandle(value) {
   return typeof value==='string' && /^[A-Za-z0-9_]{5,32}$/.test(value)?value:'';
