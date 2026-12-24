@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- default-src 'none': странице запрещены любые запросы в сеть, ключ не может её покинуть -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Evermore · ключ подписи</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f5fc;--card:#fff;--text:#1a2030;--dim:#5d667b;--line:#d9e0ef;--a:#4c7bf4;--b:#7a5af0;--ok:#1b8a5b}
+@media(prefers-color-scheme:dark){:root{--bg:#0d101a;--card:#181d2b;--text:#e9edf5;--dim:#9aa4ba;--line:#2a3145;--a:#6e95ff;--b:#9a7bff;--ok:#3dd68c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui}
+main{max-width:520px;margin:auto;padding:24px 16px 48px}h1{font-size:25px;line-height:1.2;margin:0 0 8px}h2{font-size:18px;margin:28px 0 8px}
+p{margin:0 0 12px;color:var(--dim)}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:0 0 10px}
+.name{font:600 14px/1.4 ui-monospace,monospace;overflow-wrap:anywhere;margin-bottom:10px}.row{display:flex;gap:8px}
+button,a.btn{flex:1;display:block;min-height:48px;padding:12px;border:1px solid var(--line);border-radius:14px;background:none;color:var(--text);font:500 15px/1.4 system-ui;text-align:center;text-decoration:none;cursor:pointer}
+.main{width:100%;border:0!important;color:#fff!important;background:linear-gradient(90deg,#4c7bf4,#7a5af0)!important}
+button.done{border-color:var(--ok);color:var(--ok)}button:disabled{opacity:.6}[hidden]{display:none!important}
+</style>
+<main>
+<h1>Ключ подписи Evermore VPN</h1>
+<p>Ключ создаётся в этом браузере и никуда не отправляется. Не закрывай страницу, пока не пройдёшь все шаги.</p>
+<button class="main" id="make">Создать ключ</button>
+<button id="restore" style="width:100%;margin:10px 0 12px">Страница сбросилась? Открыть копию ключа</button>
+<input type="file" id="file" accept=".txt,text/plain" hidden>
+<p id="err" role="alert" hidden></p>
+<div id="steps" hidden>
+  <h2>1. Сохрани копию</h2>
+  <p>Без этого файла приложение потом нельзя будет обновить. Никому его не отправляй.</p>
+  <button class="main" id="save">Скачать копию ключа</button>
+  <h2>2. Открой настройки GitHub</h2>
+  <p>Нужен вход в аккаунт владельца. Если внизу нет кнопок «Add environment…», включи в Chrome «Версия для ПК».</p>
+  <a class="btn" target="_blank" rel="noopener noreferrer" href="https://github.com/ailiaytmama/evermore-proxy-tg/settings/environments">Открыть и выбрать android-vpn-production</a>
+  <h2>3. Три секрета</h2>
+  <p>Для каждого нажми «Add environment secret», вставь имя и значение.</p>
+  <div id="secrets"></div>
+  <h2>4. Две переменные</h2>
+  <p>Ниже на той же странице: «Add environment variable».</p>
+  <div id="vars"></div>
+  <h2>5. Только ветка main</h2>
+  <p>Там же, «Deployment branches and tags»: выбери «Selected branches and tags», добавь правило <b>main</b>.</p>
+</div>
+</main>
+<script src="forge.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const bin=buf=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return s};
+const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
+async function makeKey(){
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:4096,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const key=forge.pki.privateKeyFromAsn1(forge.asn1.fromDer(bin(await crypto.subtle.exportKey('pkcs8',pair.privateKey))));
+  const cert=forge.pki.createCertificate(), who=[{name:'commonName',value:'Evermore VPN'}];
+  cert.publicKey=forge.pki.setRsaPublicKey(key.n,key.e);
+  cert.serialNumber='00'+hex(16);
+  cert.validity.notBefore=new Date(Date.now()-864e5);
+  cert.validity.notAfter=new Date(Date.UTC(new Date().getUTCFullYear()+30,0,1));
+  cert.setSubject(who);cert.setIssuer(who);
+  cert.sign(key,forge.md.sha256.create());
+  const pass=hex(24);
+  const p12=forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(key,cert,pass,{friendlyName:'evermore',algorithm:'aes256',count:100000})).getBytes();
+  const der=forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
+  const md=forge.md.sha256.create();md.update(der);
+  return {ANDROID_KEYSTORE_B64:btoa(p12),ANDROID_STORE_PASSWORD:pass,ANDROID_KEY_PASSWORD:pass,ANDROID_KEY_ALIAS:'evermore',ANDROID_CERT_SHA256:md.digest().toHex()};
+}
+function copyButton(label,value){
+  const b=document.createElement('button');b.textContent=label;
+  b.onclick=async()=>{try{await navigator.clipboard.writeText(value);b.textContent='Скопировано';b.className='done';setTimeout(()=>b.textContent=label,1500)}catch{prompt('Скопируй вручную',value)}};
+  return b;
+}
+function show(k){
+  for(const [box,names] of [['secrets',['ANDROID_KEYSTORE_B64','ANDROID_STORE_PASSWORD','ANDROID_KEY_PASSWORD']],['vars',['ANDROID_KEY_ALIAS','ANDROID_CERT_SHA256']]])
+    for(const n of names){
+      const c=document.createElement('div'),t=document.createElement('div'),r=document.createElement('div');
+      c.className='card';t.className='name';t.textContent=n;r.className='row';
+      r.append(copyButton('Имя',n),copyButton('Значение',k[n]));c.append(t,r);$(box).append(c);
+    }
+  $('save').onclick=()=>{
+    const text='Ключ подписи Evermore VPN. Никому не отправлять.\n\n'+Object.entries(k).map(([n,v])=>n+'='+v).join('\n')+'\n';
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));
+    a.download='evermore-vpn-key.txt';a.click();$('save').textContent='Копия скачана';
+  };
+  $('make').hidden=$('restore').hidden=$('err').hidden=true;$('steps').hidden=false;
+  onbeforeunload=e=>{e.preventDefault();return ''};
+}
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const text=await e.target.files[0].text(),k={};
+  for(const m of text.matchAll(/^(ANDROID_[A-Z0-9_]+)=(\S+)$/gm))k[m[1]]=m[2];
+  if(Object.keys(k).length===5)return show(k);
+  $('err').hidden=false;$('err').textContent='Это не копия ключа. Нужен файл evermore-vpn-key.txt из загрузок.';
+};
+$('make').onclick=async()=>{
+  $('make').disabled=true;$('make').textContent='Создаю, до минуты…';$('err').hidden=true;
+  await new Promise(r=>setTimeout(r,60));
+  try{
+    show(await makeKey());
+  }catch(e){
+    $('err').hidden=false;$('err').textContent='Не получилось: '+(e.message||e)+'. Открой страницу в Chrome.';
+    $('make').disabled=false;$('make').textContent='Создать ключ';
+  }
+};
+</script>
+</html>
