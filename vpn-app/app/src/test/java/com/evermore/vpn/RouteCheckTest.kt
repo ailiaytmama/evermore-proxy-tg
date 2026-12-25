@@ -7,6 +7,17 @@ import java.io.File
 import java.net.ServerSocket
 
 class RouteCheckTest {
+    @Test fun fallbackUsesKnownOriginEvenIfClipboardContainsOtherUrl() {
+        val token = "a".repeat(64)
+        val a = "https://83.141.64.134:9443/sub/$token"
+        val b = "https://147.45.40.57/sub/$token"
+        val other = "https://other.invalid/sub/$token"
+        assertEquals(Source(a,b), Servers.findSource("$a#Evermore?fallback-url=$other"))
+        assertEquals(listOf(a,b), Servers.directUrls(Source(a,other), null))
+        assertEquals(listOf(b,a), Servers.directUrls(Source(a,other), "https://147.45.40.57"))
+        assertEquals(listOf(b,a), Servers.directUrls(Source(b,null), null))
+    }
+
     @Test fun onlyFleetPorts() {
         val de = Server("DE", "DE", "WireGuard", "147.45.40.57", 51820, true, "")
         assertTrue(RouteCheck.supported(de))
