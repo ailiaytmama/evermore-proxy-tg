@@ -47,7 +47,7 @@ jobs:
           XRAY="$RUNNER_TEMP/xray-host" python3 -u vpn-app/test-engine.py
       - name: All JVM tests
         working-directory: vpn-app
-        run: XRAY="$RUNNER_TEMP/xray-host" ./gradlew --no-daemon :app:testDebugUnitTest --console=plain
+        run: XRAY="$RUNNER_TEMP/xray-host" ./gradlew --no-daemon :app:testDebugUnitTest --console=plain --rerun-tasks
       - name: Report JVM results
         if: always()
         run: |
