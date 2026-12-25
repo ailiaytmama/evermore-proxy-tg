@@ -46,6 +46,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Date
+import java.io.File
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 
 /** Список серверов подписки: нажатие выбирает сервер, а при включённом VPN сразу переключает на него. */
 @Composable
@@ -56,6 +63,26 @@ fun ServersScreen(
     val sub by Servers.state.collectAsState()
     val pings by Servers.pings.collectAsState()
     val loading by Servers.loading.collectAsState()
+    val ctx = LocalContext.current
+    val phase by VpnState.phase.collectAsState()
+    val idle = phase == VpnPhase.Off || phase == VpnPhase.Error
+    val routes = remember(sub.servers) { sub.servers.filter(RouteCheck::supported).take(7) }
+    var measuring by remember(sub.servers, idle) { mutableStateOf(false) }
+    var results by remember(sub.servers, idle) { mutableStateOf<Map<String, Long?>>(emptyMap()) }
+    LaunchedEffect(measuring, idle, routes) {
+        if (!measuring || !idle) return@LaunchedEffect
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
+        for (server in routes) {
+            if (VpnState.phase.value !in setOf(VpnPhase.Off, VpnPhase.Error)) break
+            val elapsed = withContext(Dispatchers.IO) {
+                try { RouteCheck.run(bin, server, XrayEngine.newSocks(), Prefs.frag(ctx)) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+            }
+            results = results + (server.key to elapsed)
+        }
+        measuring = false
+    }
     LaunchedEffect(sub.servers) { if (pings.isEmpty()) onPing() }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -76,7 +103,26 @@ fun ServersScreen(
                 Modifier.fillMaxSize().navigationBarsPadding(),
                 contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(sub.servers, key = { it.key }) { s -> ServerRow(s, s.key == sub.selected?.key, pings[s.key]) { onPick(s) } }
+                if (routes.size > 1 && idle) item {
+                    val best = routes.filter { results[it.key] != null }.minByOrNull { results.getValue(it.key)!! }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)) {
+                        Text(if (measuring) "Остановить · ${results.size} из ${routes.size}" else "Сравнить маршруты",
+                            color = Palette.fur, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                            modifier = Modifier.clickable(enabled = !loading) {
+                                if (!measuring) results = emptyMap()
+                                measuring = !measuring
+                            }.padding(vertical = 8.dp))
+                        Text("Загрузка страницы Evermore через каждый профиль. До 2 МБ данных плюс служебный трафик. Время загрузки и пинг указаны отдельно.",
+                            color = Palette.textDim, fontSize = 13.sp)
+                        if (!measuring && best != null && results.size == routes.size)
+                            Text("Выбрать ${best.name} · ${results[best.key]} мс", color = Palette.good,
+                                modifier = Modifier.clickable { onPick(best) }.padding(vertical = 10.dp), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                items(sub.servers, key = { it.key }) { s ->
+                    val result = if (results.containsKey(s.key)) results[s.key]?.let { "Страница · $it мс" } ?: "Проверка не прошла" else null
+                    ServerRow(s, s.key == sub.selected?.key, pings[s.key], result) { onPick(s) }
+                }
             }
         }
     }
@@ -126,7 +172,7 @@ fun expiry(sub: Subscription, date: (Long) -> String): String = when {
 }
 
 @Composable
-private fun ServerRow(s: Server, selected: Boolean, ping: Ping?, onClick: () -> Unit) {
+private fun ServerRow(s: Server, selected: Boolean, ping: Ping?, result: String?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape)
@@ -139,6 +185,7 @@ private fun ServerRow(s: Server, selected: Boolean, ping: Ping?, onClick: () -> 
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(s.name, color = Palette.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (result != null) Text(result, color = Palette.text, fontSize = 13.sp)
             Text(s.label, color = Palette.textDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(10.dp))
