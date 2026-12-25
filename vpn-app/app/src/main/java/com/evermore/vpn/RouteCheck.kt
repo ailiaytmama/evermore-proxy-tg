@@ -64,14 +64,13 @@ internal object RouteCheck {
         return "<title>Evermore VPN</title>" in html && "</html>" in html
     }
 
-    internal fun fetch(socket: Socket): Long {
+    internal fun fetch(socket: Socket) {
         val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
         val tls = factory.createSocket(socket, HOST, 443, true) as SSLSocket
         return tls.use {
             tls.soTimeout = 8500
             tls.sslParameters = tls.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
             tls.startHandshake()
-            val started = System.nanoTime()
             val req = "GET $PATH HTTP/1.1\r\nHost: $HOST\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
             tls.outputStream.write(req.toByteArray())
             val data = tls.inputStream.buffered()
@@ -88,7 +87,7 @@ internal object RouteCheck {
             val bytes = ByteArray(length)
             DataInputStream(data).readFully(bytes)
             check(validPage(bytes))
-            ((System.nanoTime() - started) / 1_000_000).coerceAtLeast(1)
+            Unit
         }
     }
 
@@ -115,7 +114,9 @@ internal object RouteCheck {
                         override fun run() { runCatching { socket.close() } }
                     }, 12000L)
                     handshake(socket, local)
+                    val started = System.nanoTime()
                     fetch(socket)
+                    ((System.nanoTime() - started) / 1_000_000).coerceAtLeast(1)
                 } finally { timer.cancel() }
             }
         } finally {
