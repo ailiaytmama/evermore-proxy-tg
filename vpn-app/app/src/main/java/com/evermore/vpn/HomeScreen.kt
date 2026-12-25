@@ -195,8 +195,8 @@ private fun Status(ui: HomeUi) {
         if (on) {
             val (st, stColor) = when {
                 ui.selftest < 0 -> "Проверяем сервер…" to Palette.textDim
-                ui.selftest == 0L -> "Связь с сервером прерывается" to Palette.warn
-                else -> "Сервер отвечает · ${ui.selftest} мс" to Palette.good
+                ui.selftest == 0L -> "Проверочная страница недоступна" to Palette.warn
+                else -> "Отклик через VPN · ${ui.selftest} мс" to Palette.good
             }
             Spacer(Modifier.height(4.dp))
             Text(st, color = stColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
