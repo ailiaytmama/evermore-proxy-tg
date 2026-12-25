@@ -50,7 +50,14 @@ jobs:
           set -eu
           image="system-images;android-$LEVEL;google_apis;x86_64"
           sdkmanager "emulator" "$image" >/dev/null
-          echo no | avdmanager create avd --name evm --package "$image"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name evm --device pixel --package "$image" --path "$ANDROID_AVD_HOME/evm.avd"
+          test -s "$ANDROID_AVD_HOME/evm.avd/config.ini"
+          if ! test -s "$ANDROID_AVD_HOME/evm.ini"; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/evm.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$LEVEL" >"$ANDROID_AVD_HOME/evm.ini"
+          fi
           if ! test -w /dev/kvm; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -list-avds
@@ -91,7 +98,8 @@ jobs:
               val context = InstrumentationRegistry.getInstrumentation().targetContext
               val bin = File(context.applicationInfo.nativeLibraryDir, "libxray.so")
               val local = XrayEngine.newSocks()
-              val config = """{"inbounds":[{"listen":"127.0.0.1","port":${local.port},"protocol":"socks","settings":{"auth":"password","accounts":[{"user":"${local.user}","pass":"${local.pass}"}]}}],"outbounds":[{"protocol":"freedom","settings":{"domainStrategy":"UseIPv4"}}],"dns":{"servers":["https://1.1.1.1/dns-query","8.8.8.8"]}}"""
+              val target = java.net.InetAddress.getAllByName("ailiaytmama.github.io").first { it is java.net.Inet4Address }.hostAddress
+              val config = """{"inbounds":[{"listen":"127.0.0.1","port":${local.port},"protocol":"socks","settings":{"auth":"password","accounts":[{"user":"${local.user}","pass":"${local.pass}"}]}}],"outbounds":[{"protocol":"freedom","settings":{"domainStrategy":"UseIPv4"}}],"dns":{"hosts":{"ailiaytmama.github.io":"$target"},"servers":["localhost"]}}"""
               check(RouteCheck.measure(bin, config, local)>0)
               check(runCatching { RouteCheck.measure(bin, config, local.copy(pass="invalid")) }.isFailure)
               val key = "a".repeat(64)
