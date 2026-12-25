@@ -52,7 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 
 /** Список серверов подписки: нажатие выбирает сервер, а при включённом VPN сразу переключает на него. */
 @Composable
@@ -74,7 +74,7 @@ fun ServersScreen(
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         for (server in routes) {
             if (VpnState.phase.value !in setOf(VpnPhase.Off, VpnPhase.Error)) break
-            val elapsed = withContext(Dispatchers.IO) {
+            val elapsed = runInterruptible(Dispatchers.IO) {
                 try { RouteCheck.run(bin, server, XrayEngine.newSocks(), Prefs.frag(ctx)) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -103,6 +103,9 @@ fun ServersScreen(
                 Modifier.fillMaxSize().navigationBarsPadding(),
                 contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (routes.size > 1 && !idle) item {
+                    Text("Сравнение маршрутов доступно до подключения.", fontSize = 13.sp, color = Palette.textDim)
+                }
                 if (routes.size > 1 && idle) item {
                     val best = routes.filter { results[it.key] != null }.minByOrNull { results.getValue(it.key)!! }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp)) {
@@ -112,7 +115,7 @@ fun ServersScreen(
                                 if (!measuring) results = emptyMap()
                                 measuring = !measuring
                             }.padding(vertical = 8.dp))
-                        Text("Загрузка страницы Evermore через каждый профиль. До 2 МБ данных плюс служебный трафик. Время загрузки и пинг указаны отдельно.",
+                        Text("Время открытия страницы Evermore через каждый профиль, включая подключение. До 2 МБ данных плюс служебный трафик.",
                             color = Palette.textDim, fontSize = 13.sp)
                         if (!measuring && best != null && results.size == routes.size)
                             Text("Выбрать ${best.name} · ${results[best.key]} мс", color = Palette.good,
