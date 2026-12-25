@@ -52,7 +52,26 @@ jobs:
           sdkmanager "emulator" "$image" >/dev/null
           echo no | avdmanager create avd --name evm --package "$image"
           if ! test -w /dev/kvm; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
-          "$ANDROID_HOME/emulator/emulator" -avd evm -no-window -gpu swiftshader_indirect -noaudio -no-snapshot -no-boot-anim -memory 2048 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          for gpu in swiftshader auto; do
+            nohup "$ANDROID_HOME/emulator/emulator" -avd evm -no-window -gpu "$gpu" -no-audio -no-snapshot -no-boot-anim -memory 2048 -no-skin -camera-back none -camera-front none >"$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
+            emulator_pid=$!
+            for i in $(seq 1 50); do
+              if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+              if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+                adb shell getprop ro.build.version.release
+                exit 0
+              fi
+              sleep 3
+            done
+            tail -80 "$RUNNER_TEMP/emulator.log"
+            adb devices
+            kill "$emulator_pid" || true
+            wait "$emulator_pid" || true
+          done
+          exit 1
       - name: Build only the test ABI for this disposable emulator
         run: |
           J="$GITHUB_WORKSPACE/vpn-app/app/src/main/jniLibs/x86_64"
@@ -74,12 +93,17 @@ jobs:
               val local = XrayEngine.newSocks()
               val config = """{"inbounds":[{"listen":"127.0.0.1","port":${local.port},"protocol":"socks","settings":{"auth":"password","accounts":[{"user":"${local.user}","pass":"${local.pass}"}]}}],"outbounds":[{"protocol":"freedom","settings":{"domainStrategy":"UseIPv4"}}],"dns":{"servers":["https://1.1.1.1/dns-query","8.8.8.8"]}}"""
               check(RouteCheck.measure(bin, config, local)>0)
+              check(runCatching { RouteCheck.measure(bin, config, local.copy(pass="invalid")) }.isFailure)
+              val key = "a".repeat(64)
+              val a = "https://83.141.64.134:9443/sub/$key"
+              val b = "https://147.45.40.57/sub/$key"
+              check(Servers.directUrls(Source(a, null), "https://147.45.40.57") == listOf(b,a))
             }
           }
           KT
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
-          timeout 150 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done'
+          adb devices
           adb install app/build/outputs/apk/debug/app-debug.apk
           adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w com.evermore.vpn.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/result.txt"
