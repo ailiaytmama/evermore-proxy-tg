@@ -59,6 +59,8 @@ object Servers {
     val pings = MutableStateFlow<Map<String, Ping>>(emptyMap())
     val loading = MutableStateFlow(false)
     private val lock = Mutex()
+    private val pingLock = Mutex()
+    @Volatile private var lastWorkingOrigin: String? = null
     @Volatile private var ready = false
 
     /** Прочитать сохранённый список. Вызывается из экрана, плитки и сервиса; повторный вызов ничего не делает. */
@@ -87,7 +89,8 @@ object Servers {
             ?.takeIf { subUrl.matches(it) && it.endsWith("/sub/$token") && it != main }
         val known = origins.firstOrNull { main == "$it/sub/$token" }
             ?.let { o -> origins.first { it != o } + "/sub/$token" }
-        return Source(main, given ?: known)
+        // For Evermore, never send a token or device ID to a third origin from pasted text.
+        return Source(main, known ?: given)
     }
 
     /** Добавить подписку или отдельные ссылки из буфера обмена. Возвращает число серверов. */
@@ -134,12 +137,21 @@ object Servers {
 
     // ---------- загрузка ----------
 
-    /** Основной адрес, запасной, а если VPN включён — ещё раз основной уже через него. */
+    /** Reuse the working endpoint until the network stops reaching it.
+     * Keep only the origin in memory and never retry explicit subscription denials.
+     */
+    internal fun directUrls(source: Source, preferred: String?): List<String> {
+        val alternate = findSource(source.main)?.backup ?: source.backup?.takeIf {
+            subUrl.matches(it) && it.substringAfter("/sub/") == source.main.substringAfter("/sub/")
+        }
+        val urls = listOfNotNull(source.main, alternate).distinct()
+        return urls.sortedByDescending { it.substringBefore("/sub/") == preferred }
+    }
+
     private fun fetch(c: Context, source: Source): Subscription {
         val id = installationId(c, source.main)
         val ways = buildList<Pair<String, Proxy?>> {
-            add(source.main to null)
-            source.backup?.let { add(it to null) }
+            directUrls(source, lastWorkingOrigin).forEach { add(it to null) }
             XrayEngine.proxy()?.let { add(source.main to it) }
         }
         var last: Exception? = null
@@ -148,6 +160,7 @@ object Servers {
             for (agent in listOf("Happ/3.0 (Evermore-VPN/${Updater.currentVersion(c)}; Android)", "Evermore-Android")) {
                 val sub = request(url, proxy, id, agent)
                 if (sub.servers.isNotEmpty()) {
+                    if (proxy == null) lastWorkingOrigin = url.substringBefore("/sub/")
                     Core.log("Подписка: серверов ${sub.servers.size}" + when { proxy != null -> ", через VPN"; url != source.main -> ", запасной адрес"; else -> "" })
                     return sub
                 }
@@ -216,12 +229,22 @@ object Servers {
 
     // ---------- пинг ----------
 
-    suspend fun pingAll(only: Server? = null) = coroutineScope {
-        val list = only?.let { listOf(it) } ?: state.value.servers
+    suspend fun pingAll(only: Server? = null) {
+        if (!pingLock.tryLock()) return
+        try {
+            do {
+                val snapshot = state.value.servers
+                pingBatch(only?.let { listOf(it) } ?: snapshot, snapshot)
+            } while (only == null && state.value.servers !== snapshot)
+        } finally { pingLock.unlock() }
+    }
+
+    private suspend fun pingBatch(list: List<Server>, snapshot: List<Server>) = coroutineScope {
         pings.update { it + list.associate { s -> s.key to Ping.Running } }
         list.map { s ->
             async(Dispatchers.IO) {
                 val ms = if (s.udp) icmpPing(s.host) else listOfNotNull(tcpPing(s.host, s.port), tcpPing(s.host, s.port)).minOrNull()
+                if (state.value.servers !== snapshot) return@async
                 pings.update { it + (s.key to (ms?.let { v -> Ping.Ms(v.coerceAtLeast(1)) } ?: Ping.None)) }
             }
         }.awaitAll()
@@ -239,6 +262,7 @@ object Servers {
 
     // ---------- хранение: только в памяти приложения, резервные копии выключены ----------
 
+    @Synchronized
     private fun save(c: Context) {
         val s = state.value
         val o = JSONObject().put("title", s.title).put("updated", s.updated).put("expires", s.expires)
@@ -247,7 +271,8 @@ object Servers {
         s.source?.let { o.put("url", it.main).put("backup", it.backup ?: "") }
         val f = File(c.filesDir, FILE)
         val tmp = File(c.filesDir, "$FILE.tmp")
-        synchronized(this) { tmp.writeText(o.toString()); if (!tmp.renameTo(f)) f.writeText(o.toString()) }
+        tmp.writeText(o.toString())
+        if (!tmp.renameTo(f)) f.writeText(o.toString())
     }
 
     private fun read(c: Context): Subscription? = try {
