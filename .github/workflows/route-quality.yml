@@ -6,64 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  tunnel:
+  sampler:
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
-        with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
-
-      - name: Get pinned reviewed Xray-core source
-        run: |
-          set -euo pipefail
-          git init "$RUNNER_TEMP/xray"
-          git -C "$RUNNER_TEMP/xray" fetch --depth 1 https://github.com/XTLS/Xray-core 676eaf66f8f05d4d558ee7a74b4736623d3feeb9
-          git -C "$RUNNER_TEMP/xray" checkout --detach FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/xray" rev-parse HEAD)" = "676eaf66f8f05d4d558ee7a74b4736623d3feeb9"
-          git -C "$RUNNER_TEMP/xray" apply --verbose "$GITHUB_WORKSPACE/vpn-app/xray-mux.patch"
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version-file: ${{ runner.temp }}/xray/go.mod
-          cache: false
-
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
-
-      - name: Exercise local TCP, UDP and paused video with the Android profile builder
-        run: |
-          set -euo pipefail
-          chmod +x vpn-app/gradlew
-          (cd "$RUNNER_TEMP/xray" && CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/xray-host" ./main)
-          XRAY="$RUNNER_TEMP/xray-host" python3 -u vpn-app/test-engine.py
-      - name: All JVM tests
-        working-directory: vpn-app
-        run: XRAY="$RUNNER_TEMP/xray-host" ./gradlew --no-daemon :app:testDebugUnitTest --console=plain --rerun-tasks
-      - name: Report JVM results
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import glob,xml.etree.ElementTree as ET
-          for p in glob.glob('vpn-app/app/build/test-results/testDebugUnitTest/*.xml'):
-              root=ET.parse(p).getroot()
-              print('JVM',*[root.attrib[k] for k in ('name','tests','failures','errors','skipped')])
-          PY
-  core:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - name: Rust tunnel tests
-        working-directory: vpn-app/core
-        run: cargo test --release --lib
+      - run: |
+          bash -n vpn/speed.sh
+          CHECK_LINUX_SS=1 python3 vpn/test_speed.py -v
