@@ -228,75 +228,39 @@ async fn socks_connect(host: &str, port: u16) -> Result<tokio::net::TcpStream, S
     Ok(s)
 }
 
-/// Тест 1: маленький запрос. Возвращает мс — время ответа по уже открытому соединению.
-/// Первый запрос включает установку соединения, поэтому задержку меряем вторым.
+/// Measure the response over the tunnel, including a separate warm request.
+/// Never treat a redirect, error page, partial status or a captive portal as success.
 async fn selftest_once() -> Result<u64, String> {
     let mut s = socks_connect("www.gstatic.com", 80).await?;
     let first = probe(&mut s).await?;
-    match tokio::time::timeout(Duration::from_secs(3), probe(&mut s)).await {
-        Ok(Ok(ms)) => Ok(ms.min(first)),
+    match tokio::time::timeout(Duration::from_secs(2), probe(&mut s)).await {
+        Ok(Ok(ms)) => Ok(ms),
         _ => Ok(first),
     }
 }
 
-async fn probe(s: &mut tokio::net::TcpStream) -> Result<u64, String> {
+async fn probe<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(s: &mut S) -> Result<u64, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let t0 = Instant::now();
     s.write_all(b"GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: keep-alive\r\n\r\n")
-        .await
-        .map_err(|e| e.to_string())?;
-    let mut buf = [0u8; 2048];
-    let n = s.read(&mut buf).await.map_err(|e| format!("ответ сервера: {e}"))?;
-    if n == 0 {
-        return Err("сервер закрыл соединение (неверный ключ или сервер не пускает)".into());
-    }
-    let line = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
-    if line.starts_with("HTTP/") {
-        Ok(t0.elapsed().as_millis() as u64)
-    } else {
-        Err(format!("странный ответ: {line}"))
-    }
-}
-
-/// Тест 2: большой первый пакет (как TLS ClientHello ~2 КБ).
-async fn selftest_big_first() -> Result<u64, String> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let t0 = Instant::now();
-    let mut s = socks_connect("www.gstatic.com", 80).await?;
-    let pad = "a".repeat(2200);
-    let req = format!("GET /generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nX-Pad: {pad}\r\nConnection: close\r\n\r\n");
-    s.write_all(req.as_bytes()).await.map_err(|e| e.to_string())?;
-    let mut buf = [0u8; 64];
-    let n = s.read(&mut buf).await.map_err(|e| format!("ответ: {e}"))?;
-    if n == 0 {
-        return Err("соединение закрыто".into());
-    }
-    Ok(t0.elapsed().as_millis() as u64)
-}
-
-/// Тест 3: скачать 300 КБ. Возвращает сколько байт дошло.
-async fn selftest_download() -> (usize, u64) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let t0 = Instant::now();
-    let mut got = 0usize;
-    let fut = async {
-        let mut s = socks_connect("speed.cloudflare.com", 80).await?;
-        s.write_all(b"GET /__down?bytes=300000 HTTP/1.1\r\nHost: speed.cloudflare.com\r\nConnection: close\r\n\r\n")
-            .await
-            .map_err(|e| e.to_string())?;
-        let mut buf = vec![0u8; 16384];
-        loop {
-            let n = s.read(&mut buf).await.map_err(|e| e.to_string())?;
-            if n == 0 {
-                break;
+        .await.map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 8192];
+    let mut used = 0;
+    while used < buf.len() {
+        let n = s.read(&mut buf[used..]).await.map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        used += n;
+        if let Some(i) = buf[..used].windows(4).position(|w| w == b"\r\n\r\n") {
+            let line = buf[..i].split(|b| *b == b'\r').next().unwrap_or_default();
+            if i + 4 == used && (line.starts_with(b"HTTP/1.1 204 ") || line.starts_with(b"HTTP/1.0 204 ")) {
+                return Ok(t0.elapsed().as_millis() as u64);
             }
-            got += n;
+            return Err("нет ожидаемого ответа HTTP 204".into());
         }
-        Ok::<(), String>(())
-    };
-    let _ = tokio::time::timeout(Duration::from_secs(15), fut).await;
-    (got, t0.elapsed().as_millis() as u64)
+    }
+    Err("неполный ответ проверки".into())
 }
+
 fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
     // url пустой → внешний SOCKS (Xray) уже слушает порт из evm_set_socks
     let socks = socks();
@@ -365,37 +329,14 @@ fn start_inner(url: &str, tun_fd: i32, mtu: u16) -> Result<(), String> {
 
     SELFTEST.store(-1, Ordering::Relaxed);
     rt.spawn(async {
-        // При старте телефон разом открывает десятки соединений, и первая
-        // проверка может утонуть в этой толпе. Даём до трёх попыток.
-        let mut ok = false;
-        for attempt in 1..=6u32 {
-            if attempt > 1 {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+        // A lightweight reachability check only. No implicit download or padded requests.
+        for attempt in 1..=3 {
+            if attempt > 1 { tokio::time::sleep(Duration::from_millis(650)).await; }
+            if let Ok(Ok(ms)) = tokio::time::timeout(Duration::from_secs(5), selftest_once()).await {
+                SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed);
+                break;
             }
-            log::info!("Проверка {attempt}/6: открываю тестовую страницу через сервер…");
-            match tokio::time::timeout(Duration::from_secs(8), selftest_once()).await {
-                Ok(Ok(ms)) => {
-                    log::info!("Проверка: сервер отвечает, {ms} мс");
-                    SELFTEST.store(ms.max(1) as i64, Ordering::Relaxed);
-                    ok = true;
-                    break;
-                }
-                Ok(Err(e)) => log::warn!("Проверка {attempt}/6 не прошла: {e}"),
-                Err(_) => log::warn!("Проверка {attempt}/6: нет ответа за 8 секунд"),
-            }
-        }
-        if !ok {
-            log::error!("Сервер не ответил на шесть проверок подряд");
-            SELFTEST.store(0, Ordering::Relaxed);
-        } else {
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        match tokio::time::timeout(Duration::from_secs(10), selftest_big_first()).await {
-            Ok(Ok(ms)) => log::info!("Тест «большой пакет»: OK, {ms} мс"),
-            Ok(Err(e)) => log::error!("Тест «большой пакет»: ОШИБКА — {e}"),
-            Err(_) => log::error!("Тест «большой пакет»: нет ответа за 10 с"),
-        }
-        let (got, ms) = selftest_download().await;
-        log::info!("Тест «скачивание 300 КБ»: получено {} КБ за {} мс", got / 1024, ms);
+            if attempt == 3 { SELFTEST.store(0, Ordering::Relaxed); }
         }
         // Дальше тихо перепроверяем раз в минуту, чтобы значок показывал
         // текущее состояние, а не результат первых секунд.
@@ -619,6 +560,33 @@ mod tests {
         let bad = c("nope");
         unsafe { evm_set_socks(p[0].parse().unwrap(), u.as_ptr(), bad.as_ptr()) };
         assert!(rt.block_on(selftest_once()).is_err());
+    }
+
+    #[tokio::test]
+    async fn split_headers_and_keep_alive() {
+        use tokio::io::{AsyncReadExt,AsyncWriteExt};
+        let (mut client,mut server)=tokio::io::duplex(512);
+        let task=tokio::spawn(async move {
+            for _ in 0..2 {
+                let mut buf=[0;512];
+                assert!(server.read(&mut buf).await.unwrap()>0);
+                server.write_all(b"HT").await.unwrap();
+                tokio::task::yield_now().await;
+                server.write_all(b"TP/1.1 204 No Content\r\nX-Test: ok\r\n\r\n").await.unwrap();
+            }
+        });
+        for _ in 0..2 { assert!(probe(&mut client).await.is_ok()); }
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn bad_http_is_not_a_healthy_tunnel() {
+        use tokio::io::AsyncWriteExt;
+        for data in ["HTTP/1.1 302 Found\r\n\r\n","HTTP/1.1 403 Forbidden\r\n\r\n","HTTP/1.1 200 OK\r\n\r\nlogin","HTTP/1.1 204 No Content\r\n","HTTP/1.1 2040 No\r\n\r\n"] {
+            let (mut c,mut s)=tokio::io::duplex(512);
+            s.write_all(data.as_bytes()).await.unwrap();s.shutdown().await.unwrap();
+            assert!(probe(&mut c).await.is_err());
+        }
     }
 
     #[test]
