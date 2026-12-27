@@ -14,7 +14,7 @@ function element(){
     get innerHTML(){return this.html||''},
     get firstChild(){return this.children[0]},get lastChild(){return this.children.at(-1)}};
 }
-function fixture(responses,initData='signed.fixture'){
+function fixture(responses,initData='signed.fixture',opts={}){
   const dom=new Map(),requests=[],opened=[],D={plans:[179,449],e:0};
   const $=id=>{if(!dom.has(id))dom.set(id,element());return dom.get(id)};
   const document={createElement:()=>element()};
@@ -23,10 +23,12 @@ function fixture(responses,initData='signed.fixture'){
     const payload=JSON.parse(args.body);requests.push({url,args,payload});
     assert.equal(url,'https://83.141.64.134:9443/checkout/v1');
     assert.equal(args.credentials,'omit');assert.equal(args.redirect,'error');
-    return {json:async()=>responses.shift()};
+    const result=responses.shift();
+    if(typeof result==='function')return result();
+    return {json:async()=>result};
   };
-  const helper=new Function('D','$','document','tg','fetch','crypto','deviceText','deviceLimit','haptic','checkout','toast','render','liveDeviceLimit',code+';return {pay,normalizePromo,paymentURL}')(
-    D,$,document,tg,fetch,webcrypto,n=>n+' устройства',()=>3,()=>{}, {showModal(){}},()=>{},()=>{},null);
+  const helper=new Function('D','$','document','tg','fetch','crypto','deviceText','deviceLimit','haptic','checkout','toast','render','liveDeviceLimit','AbortController','setTimeout','clearTimeout',code+';return {pay,normalizePromo,paymentURL}')(
+    D,$,document,tg,fetch,webcrypto,n=>n+' устройства',()=>3,()=>{}, {showModal(){}},()=>{},opts.render||(()=>{}),null,opts.noAbort?undefined:globalThis.AbortController,opts.fastTimeout?(fn)=>setTimeout(fn,1):setTimeout,clearTimeout);
   return {...helper,$,requests,opened,D};
 }
 const url='https://yoomoney.ru/checkout/payments/v2/contract?orderId=fixture';
@@ -61,7 +63,25 @@ const catalog={status:'catalog',plans:[19,49],ready:true,promo:true,expires:0,de
   await free.pay();free.$('promo-code').value='FREE';free.$('promo-code').listeners.input();
   await free.$('order-next').onclick();assert.equal(free.$('order-next').textContent,'Активировать бесплатно');
   await free.$('order-next').onclick();assert.equal(free.opened.length,0);assert.equal(free.D.e,1800000000);
-  const unauth=fixture([], '');await unauth.pay();assert.equal(unauth.requests.length,0);assert.equal(unauth.$('order-next').disabled,true);
+  const unauth=fixture([], '');await unauth.pay();assert.equal(unauth.requests.length,0);assert.equal(unauth.$('order-next').textContent,'Повторить загрузку тарифов');await unauth.$('order-next').onclick();assert.equal(unauth.requests.length,0);
+  // Regression: older WebViews, lost/never-resolving responses, and home render failures.
+  const legacy=fixture([catalog], 'signed.fixture',{noAbort:true});
+  await legacy.pay();assert.equal(legacy.$('order-next').textContent,'Оплатить 19 ₽');
+  const renderFailure=fixture([catalog], 'signed.fixture',{render:()=>{throw new Error('fixture')}});
+  await renderFailure.pay();assert.equal(renderFailure.$('order-next').textContent,'Оплатить 19 ₽');
+  const hang=fixture([()=>new Promise(()=>{}),catalog], 'signed.fixture',{noAbort:true,fastTimeout:true});
+  await hang.pay();assert.equal(hang.$('order-next').textContent,'Повторить загрузку тарифов');
+  await hang.$('order-next').onclick();assert.deepEqual(hang.requests.map(r=>r.payload.action),['catalog','catalog']);
+  assert.equal(hang.$('order-next').textContent,'Оплатить 19 ₽');
+  const hungBody=fixture([()=>({json:()=>new Promise(()=>{})}),catalog], 'signed.fixture',{fastTimeout:true});
+  await hungBody.pay();assert.equal(hungBody.$('order-next').textContent,'Повторить загрузку тарифов');
+  await hungBody.$('order-next').onclick();assert.deepEqual(hungBody.requests.map(r=>r.payload.action),['catalog','catalog']);
+  const rejected=fixture([{status:'error',message:'Сессия истекла'}]);
+  await rejected.pay();assert.equal(rejected.$('order-note').textContent,'Сессия истекла');
+  const delayedOrder=fixture([catalog,()=>new Promise(()=>{}),{status:'payment',amount:19,url}], 'signed.fixture',{fastTimeout:true});
+  await delayedOrder.pay();await delayedOrder.$('order-next').onclick();await delayedOrder.$('order-next').onclick();
+  assert.equal(delayedOrder.requests[1].payload.nonce,delayedOrder.requests[2].payload.nonce);
+  assert.equal(delayedOrder.opened.length,1);
   const bad=fixture([catalog,{status:'payment',amount:19,url:'https://evil.invalid/checkout'}]);await bad.pay();await bad.$('order-next').onclick();assert.equal(bad.opened.length,0);
   assert(!code.includes('botAction('));assert(!code.includes('openTelegramLink'));
   assert(app.includes("webCheckout('device',{target,expected,nonce:deviceNonce})"));
