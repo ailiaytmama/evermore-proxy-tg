@@ -1,0 +1,20 @@
+name: Mini App Chromium diagnostics
+on:
+  push:
+    branches: [kenn/miniapp-browser-diagnostics-20261227]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          google-chrome --version
+          npm install --prefix "$RUNNER_TEMP/evermore-browser" --no-audit --no-fund --ignore-scripts playwright-core@1.51.1
+          export NODE_PATH="$RUNNER_TEMP/evermore-browser/node_modules"
+          export CHROME_BIN="$(command -v google-chrome)"
+          node scripts/test-catalog-chromium.cjs
