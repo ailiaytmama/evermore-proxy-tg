@@ -706,16 +706,28 @@ function paymentURL(raw){
 }
 function newNonce(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
 async function webCheckout(action,payload={}){
-  if(typeof tg?.initData!=='string'||!tg.initData)return {status:'error',message:'Откройте Mini App из Telegram заново.'};
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),28000);
+  let ctl=null,timer;
+  const catalogAction=action==='catalog';
+  const unavailable={status:'error',message:catalogAction?'Не удалось загрузить тарифы. Проверьте соединение и повторите.':'Не удалось получить ответ. Повторите попытку здесь: уже созданный счёт не задублируется.'};
   try{
-    const res=await fetch(CHECKOUT_ENDPOINT,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',
-      redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action,initData:tg.initData,...payload}),signal:ctl.signal});
-    const result=await res.json();
-    if(!result||typeof result.status!=='string')throw new Error('response');
-    return result;
-  }catch(e){return {status:'error',message:'Не удалось получить ответ. Повторите попытку здесь: уже созданный счёт не задублируется.'}}
+    if(typeof tg?.initData!=='string'||!tg.initData)return {status:'error',message:'Откройте Mini App из Telegram заново.'};
+    // Some WebViews lack AbortController or do not honor abort during body reads.
+    try{if(typeof AbortController==='function')ctl=new AbortController()}catch(e){}
+    const timeout=new Promise(resolve=>{
+      timer=setTimeout(()=>{resolve(unavailable);try{ctl?.abort()}catch(e){}},catalogAction?12000:28000);
+    });
+    const request=(async()=>{
+      try{
+        const res=await fetch(CHECKOUT_ENDPOINT,{method:'POST',mode:'cors',cache:'no-store',credentials:'omit',
+          redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action,initData:tg.initData,...payload}),...(ctl?{signal:ctl.signal}:{})});
+        const result=await res.json();
+        if(!result||typeof result.status!=='string')return unavailable;
+        return result;
+      }catch(e){return unavailable}
+    })();
+    return await Promise.race([request,timeout]);
+  }catch(e){return unavailable}
   finally{clearTimeout(timer)}
 }
 function openPayment(url){
@@ -725,9 +737,29 @@ function openPayment(url){
 let rates=[null,null],catalog=null;
 const planIds=['w','1'], promoInput=$('promo-code');
 let selected=0,orderReview=false,webBusy=false,webQuote=null,webLink='',webNonce='',webError='';
-let checkoutGeneration=0;
+let checkoutGeneration=0,catalogLoading=false;
 function resetOrder(){
   orderReview=false;webQuote=null;webLink='';webNonce='';webError='';
+}
+async function loadCatalog(generation){
+  catalog=null;rates=[null,null];webBusy=true;catalogLoading=true;webError='';
+  showOrder(false);
+  try{
+    const result=await webCheckout('catalog');
+    if(generation!==checkoutGeneration)return;
+    if(result.status==='catalog'&&Array.isArray(result.plans)&&result.plans.length===2&&result.plans.every(validPrice)
+        &&Number.isSafeInteger(result.expires)&&result.expires>=0&&typeof result.ready==='boolean'){
+      catalog=result;rates=result.plans.slice();
+      D.p=rates[0];D.e=result.expires;
+      if(result.devices){liveDeviceLimit=result.device_limit;D.devices={...(D.devices||{}),price:result.device_price,sales:result.ready,used:result.device_used};}
+      // A failure in the home-screen animation or render must not hold the checkout open.
+      try{render()}catch(e){}
+    }else webError=typeof result.message==='string'&&result.message?result.message:'Не удалось загрузить актуальные тарифы. Повторите проверку.';
+  }catch(e){
+    if(generation===checkoutGeneration)webError='Не удалось загрузить актуальные тарифы. Повторите проверку.';
+  }finally{
+    if(generation===checkoutGeneration){webBusy=false;catalogLoading=false;showOrder(false)}
+  }
 }
 async function pay(){
   haptic();
@@ -735,18 +767,9 @@ async function pay(){
   if(webBusy)return;
   $('paid').hidden=true;$('order').hidden=false;
   promoInput.value='';selected=0;catalog=null;rates=[null,null];resetOrder();
-  const generation=++checkoutGeneration;webBusy=true;
+  const generation=++checkoutGeneration;webBusy=true;catalogLoading=true;
   showOrder(false);checkout.showModal();
-  const result=await webCheckout('catalog');
-  if(generation!==checkoutGeneration)return;
-  webBusy=false;
-  if(result.status==='catalog'&&Array.isArray(result.plans)&&result.plans.length===2&&result.plans.every(validPrice)){
-    catalog=result;rates=result.plans.slice();
-    D.p=rates[0];D.e=result.expires;
-    if(result.devices){liveDeviceLimit=result.device_limit;D.devices={...(D.devices||{}),price:result.device_price,sales:result.ready,used:result.device_used};}
-    render();
-  }else webError=result.message||'Оплата временно недоступна.';
-  showOrder(false);
+  await loadCatalog(generation);
 }
 function updateCheckoutOrder(){
   const price=rates[selected],days=selected?30:7,next=$('order-next'),note=$('promo-note');
@@ -766,10 +789,11 @@ function updateCheckoutOrder(){
   const end=new Date((Math.max(Number(D.e)||0,Date.now()/1000)+days*86400)*1000);
   $('summary').textContent=webQuote?webQuote.days+' дней · '+webQuote.base+' ₽ → '+webQuote.amount+' ₽':days+' дней · '+price+' ₽';
   $('order-note').textContent=webError||(!catalog?'Проверяем актуальные тарифы…':!ready?'Оплата временно недоступна.':webLink?'Счёт готов. Если ЮKassa не открылась, нажмите кнопку ещё раз.':webQuote?'Проверьте итоговую стоимость перед оплатой.':'Ориентировочно до '+end.toLocaleDateString('ru-RU')+'. Без автосписаний. Вы перейдёте напрямую в ЮKassa.');
-  next.disabled=webBusy||(!ready&&!webLink)||!promo.valid;
-  next.textContent=webBusy?'Подождите…':webLink?'Открыть оплату':webQuote?(webQuote.amount===0?'Активировать бесплатно':'Оплатить '+webQuote.amount+' ₽'):promo.code?'Проверить промокод':ready?'Оплатить '+price+' ₽':'Оплата недоступна';
+  next.disabled=webBusy||(Boolean(catalog)&&!ready&&!webLink)||!promo.valid;
+  next.textContent=webBusy?'Подождите…':!catalog?'Повторить загрузку тарифов':webLink?'Открыть оплату':webQuote?(webQuote.amount===0?'Активировать бесплатно':'Оплатить '+webQuote.amount+' ₽'):promo.code?'Проверить промокод':ready?'Оплатить '+price+' ₽':'Оплата недоступна';
   next.onclick=async()=>{
     if(next.disabled||webBusy)return;
+    if(!catalog)return loadCatalog(checkoutGeneration);
     if(webLink)return openPayment(webLink);
     const gen=checkoutGeneration, code=promo.code;
     const action=webQuote?'confirm':code?'quote':'create';
@@ -818,8 +842,9 @@ function showOrder(review){
   updateCheckoutOrder();
 }
 $('order-back').onclick=()=>{if(!webBusy){resetOrder();showOrder(false)}};
-$('checkout-close').onclick=()=>{if(!webBusy)checkout.close()};
-checkout.addEventListener('close',()=>{++checkoutGeneration;webBusy=false;resetOrder()});
+$('checkout-close').onclick=()=>{if(!webBusy||catalogLoading)checkout.close()};
+checkout.addEventListener('cancel',e=>{if(webBusy&&!catalogLoading)e.preventDefault()});
+checkout.addEventListener('close',()=>{++checkoutGeneration;webBusy=false;catalogLoading=false;resetOrder()});
 $('change-limit').onclick=()=>{
   checkout.close();
   if(sheet.showModal) sheet.addEventListener('close',()=>{if($('v-home').classList.contains('on'))pay()},{once:true});
