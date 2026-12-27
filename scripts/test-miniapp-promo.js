@@ -27,8 +27,8 @@ function fixture(responses,initData='signed.fixture',opts={}){
     if(typeof result==='function')return result();
     return {json:async()=>result};
   };
-  const helper=new Function('D','$','document','tg','fetch','crypto','deviceText','deviceLimit','haptic','checkout','toast','render','liveDeviceLimit','AbortController','setTimeout','clearTimeout',code+';return {pay,normalizePromo,paymentURL}')(
-    D,$,document,tg,fetch,webcrypto,n=>n+' устройства',()=>3,()=>{}, {showModal(){}},()=>{},opts.render||(()=>{}),null,opts.noAbort?undefined:globalThis.AbortController,opts.fastTimeout?(fn)=>setTimeout(fn,1):setTimeout,clearTimeout);
+  const helper=new Function('D','$','document','tg','fetch','crypto','deviceText','deviceLimit','haptic','checkout','toast','render','liveDeviceLimit','AbortController','setTimeout','clearTimeout','deviceBusy',code+';return {pay,normalizePromo,paymentURL,refreshHomeState}')(
+    D,$,document,tg,fetch,webcrypto,n=>n+' устройства',()=>3,()=>{}, {showModal(){}},()=>{},opts.render||(()=>{}),null,opts.noAbort?undefined:globalThis.AbortController,opts.fastTimeout?(fn)=>setTimeout(fn,1):setTimeout,clearTimeout,false);
   return {...helper,$,requests,opened,D};
 }
 const url='https://yoomoney.ru/checkout/payments/v2/contract?orderId=fixture';
@@ -82,6 +82,23 @@ const catalog={status:'catalog',plans:[19,49],ready:true,promo:true,expires:0,de
   await delayedOrder.pay();await delayedOrder.$('order-next').onclick();await delayedOrder.$('order-next').onclick();
   assert.equal(delayedOrder.requests[1].payload.nonce,delayedOrder.requests[2].payload.nonce);
   assert.equal(delayedOrder.opened.length,1);
+  // An old snapshot must refresh on load without any payment request.
+  const paidCatalog={...catalog,expires:Math.floor(Date.now()/1000)+30*86400,device_limit:4};
+  const home=fixture([paidCatalog]);
+  await home.refreshHomeState();
+  assert.equal(home.D.e,paidCatalog.expires);assert.equal(home.D.p,19);
+  assert.deepEqual(home.requests.map(r=>r.payload.action),['catalog']);
+  const offlineHome=fixture([()=>new Promise(()=>{})], 'signed.fixture',{fastTimeout:true});
+  await offlineHome.refreshHomeState();
+  assert.equal(offlineHome.$('refresh-status').textContent,'Нет свежих данных · повторить');
+  assert.equal(offlineHome.D.e,0);assert.equal(offlineHome.$('refresh-status').disabled,false);
+  let deliverOld;
+  const stale=fixture([()=>new Promise(resolve=>{deliverOld=resolve}),paidCatalog]);
+  const pendingHome=stale.refreshHomeState();await stale.pay();
+  deliverOld({json:async()=>catalog});await pendingHome;
+  assert.equal(stale.D.e,paidCatalog.expires);
+  assert.deepEqual(stale.requests.map(r=>r.payload.action),['catalog','catalog']);
+  assert(app.includes("refreshHomeState();\nfunction avatarStream()"));
   const bad=fixture([catalog,{status:'payment',amount:19,url:'https://evil.invalid/checkout'}]);await bad.pay();await bad.$('order-next').onclick();assert.equal(bad.opened.length,0);
   assert(!code.includes('botAction('));assert(!code.includes('openTelegramLink'));
   assert(app.includes("webCheckout('device',{target,expected,nonce:deviceNonce})"));
