@@ -209,7 +209,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <div class="orb" id="orb"></div>
   </div>
   <div class="info">
-    <div><b id="until">—</b><span id="state">…</span></div>
+    <div><b id="until">—</b><span id="state">…</span><button id="refresh-status" type="button" class="inline" aria-live="polite">Обновить статус</button></div>
     <button class="pill" id="device-open" aria-haspopup="dialog"><strong id="device-count">3 устройства</strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 21l5-1 13-13a3 3 0 0 0-4-4L4 16zM14 6l4 4M13 21h8"/></svg></button>
   </div>
   <button class="btn" onclick="pay()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Продлить подписку<span class="sp" id="price"></span></button>
@@ -454,6 +454,7 @@ $('device-open').onclick=async()=>{
   const current=deviceLimit();slider.value=current;
   deviceUpdate();deviceBusy=true;buy.disabled=true;slider.disabled=true;haptic();sheet.showModal();
   $('device-note').textContent='Проверяем актуальный лимит…';
+  ++catalogEpoch;
   const c=await webCheckout('catalog');
   deviceBusy=false;slider.disabled=false;
   if(c.status==='catalog'&&c.devices===true&&Number.isInteger(c.device_limit)&&c.device_limit>=3&&c.device_limit<=6&&validPrice(c.device_price)){
@@ -737,26 +738,55 @@ function openPayment(url){
 let rates=[null,null],catalog=null;
 const planIds=['w','1'], promoInput=$('promo-code');
 let selected=0,orderReview=false,webBusy=false,webQuote=null,webLink='',webNonce='',webError='';
-let checkoutGeneration=0,catalogLoading=false;
+let checkoutGeneration=0,catalogLoading=false,catalogEpoch=0,homeRefreshBusy=false;
+function validCatalog(result){
+  return result?.status==='catalog'&&Array.isArray(result.plans)&&result.plans.length===2&&result.plans.every(validPrice)
+    &&Number.isSafeInteger(result.expires)&&result.expires>=0&&typeof result.ready==='boolean';
+}
+function applyCatalogState(result){
+  D.p=result.plans[0];D.e=result.expires;
+  if(result.devices===true&&Number.isInteger(result.device_limit)&&result.device_limit>=3&&result.device_limit<=6&&validPrice(result.device_price)){
+    liveDeviceLimit=result.device_limit;
+    D.devices={...(D.devices||{}),price:result.device_price,sales:result.ready,used:result.device_used};
+  }
+  try{render()}catch(e){}
+}
+async function refreshHomeState(){
+  if(homeRefreshBusy||webBusy||deviceBusy)return;
+  const control=$('refresh-status'),generation=++catalogEpoch;
+  homeRefreshBusy=true;control.disabled=true;control.textContent='Обновляем статус…';
+  try{
+    const result=await webCheckout('catalog');
+    if(generation!==catalogEpoch)return;
+    if(validCatalog(result)){
+      applyCatalogState(result);
+      control.textContent=D.e>Date.now()/1000&&!D.sub?'Статус обновлён · ключ через /start':'Статус обновлён';
+    }else{
+      // The URL contains an old snapshot, not an authoritative live status.
+      control.textContent='Нет свежих данных · повторить';
+    }
+  }catch(e){if(generation===catalogEpoch)control.textContent='Нет свежих данных · повторить'}
+  finally{
+    homeRefreshBusy=false;control.disabled=false;
+
+  }
+}
 function resetOrder(){
   orderReview=false;webQuote=null;webLink='';webNonce='';webError='';
 }
 async function loadCatalog(generation){
+  ++catalogEpoch;
   catalog=null;rates=[null,null];webBusy=true;catalogLoading=true;webError='';
   showOrder(false);
   try{
     const result=await webCheckout('catalog');
     if(generation!==checkoutGeneration)return;
-    if(result.status==='catalog'&&Array.isArray(result.plans)&&result.plans.length===2&&result.plans.every(validPrice)
-        &&Number.isSafeInteger(result.expires)&&result.expires>=0&&typeof result.ready==='boolean'){
-      catalog=result;rates=result.plans.slice();
-      D.p=rates[0];D.e=result.expires;
-      if(result.devices){liveDeviceLimit=result.device_limit;D.devices={...(D.devices||{}),price:result.device_price,sales:result.ready,used:result.device_used};}
-      // A failure in the home-screen animation or render must not hold the checkout open.
-      try{render()}catch(e){}
-    }else webError=typeof result.message==='string'&&result.message?result.message:'Не удалось загрузить актуальные тарифы. Повторите проверку.';
+    if(validCatalog(result)){
+      catalog=result;rates=result.plans.slice();applyCatalogState(result);
+      $('refresh-status').textContent=D.e>Date.now()/1000&&!D.sub?'Статус обновлён · ключ через /start':'Статус обновлён';
+    }else{webError=typeof result.message==='string'&&result.message?result.message:'Не удалось загрузить актуальные тарифы. Повторите проверку.';$('refresh-status').textContent='Нет свежих данных · повторить'}
   }catch(e){
-    if(generation===checkoutGeneration)webError='Не удалось загрузить актуальные тарифы. Повторите проверку.';
+    if(generation===checkoutGeneration){webError='Не удалось загрузить актуальные тарифы. Повторите проверку.';$('refresh-status').textContent='Нет свежих данных · повторить'}
   }finally{
     if(generation===checkoutGeneration){webBusy=false;catalogLoading=false;showOrder(false)}
   }
@@ -812,7 +842,7 @@ function updateCheckoutOrder(){
       if(action==='quote')webError='У вас уже есть счёт на '+result.amount+' ₽. Проверьте сумму и нажмите «Открыть оплату».';
       else openPayment(webLink);
     }else if(result.status==='free'&&webQuote&&webQuote.amount===0&&Number.isSafeInteger(result.expires)){
-      D.e=result.expires;render();
+      ++catalogEpoch;D.e=result.expires;render();$('refresh-status').textContent='Статус обновлён';
       $('order').hidden=true;$('paid').hidden=false;
       $('paid-note').textContent='Промокод применён. Подписка продлена до '+new Date(D.e*1000).toLocaleDateString('ru-RU')+'. Оплата не нужна.';
       return;
@@ -1027,6 +1057,8 @@ function confetti() {
 }
 render();
 showReceipt();
+$('refresh-status').onclick=refreshHomeState;
+refreshHomeState();
 function avatarStream() {
   const home = $('v-home'), orb = $('orb');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
