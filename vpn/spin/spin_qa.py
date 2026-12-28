@@ -18,7 +18,6 @@ DAY = 86400
 PLANS = {"week": (19, 7), "month": (49, 30)}
 ODDS = {
     "normal": [(1,420),(3,320),(5,170),(7,70),(14,18),(30,2)],
-    "risk": [(0,600),(1,185),(7,115),(14,60),(30,40)],
 }
 
 def prize(mode, ticket):
@@ -107,6 +106,8 @@ class TestShop:
 
 def transact(db, uid, data, shop=None, draw=secrets.randbelow):
     kind = data["kind"]
+    if kind not in (*ODDS,*PLANS,"deposit","state"):
+        raise ValueError("Unsupported operation")
     nonce = data.get("nonce","")
     amount = data.get("amount")
     now = int(time.time())

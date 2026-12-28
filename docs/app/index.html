@@ -1184,7 +1184,7 @@ if (location.origin === 'http://127.0.0.1:8787' || location.protocol === 'file:'
   document.getElementById('v-key').prepend(direct);
   const help = document.createElement('details');
   help.className = 'faq';
-  help.innerHTML = '<summary>Как работает тестовый баланс?</summary><p>Пополнение от 10 ₽. Прокрутка стоит 5 ₽, в азартном режиме шанс получить 0 дней — 60%. Можно сразу купить 7 дней за 19 ₽ или 30 дней за 49 ₽. Нажмите «Продлить подписку» на главной или на сумму баланса в Evermore Spin. На экране оформления видны баланс и срок. Данные теста хранятся отдельно. Реальных списаний, ключей и реферальных бонусов нет.</p>';
+  help.innerHTML = '<summary>Как работает тестовый баланс?</summary><p>Пополнение от 10 ₽. Прокрутка стоит 5 ₽ и даёт от 1 до 30 тестовых дней. Можно сразу купить 7 дней за 19 ₽ или 30 дней за 49 ₽. Нажмите «Продлить подписку» на главной или на сумму баланса в Evermore Spin. На экране оформления видны баланс и срок. Данные теста хранятся отдельно. Реальных списаний, ключей и реферальных бонусов нет.</p>';
   const renewal = [...document.querySelectorAll('#v-help details')].find(el=>el.querySelector('summary')?.textContent==='Как продлить подписку?');
   if (renewal) renewal.replaceWith(help);
   else document.getElementById('v-help').prepend(help);

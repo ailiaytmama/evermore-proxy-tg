@@ -41,7 +41,8 @@ const click=id=>elements[id].onclick();
  assert.equal(elements.balance.textContent,'10 ₽');
  click('back');
  assert.equal(elements.screen.classList.checkout,false);
- click('risk');assert.match(elements.note.textContent,/60%/);
+ assert.equal(elements.risk,undefined);
+ assert.throws(()=>scope.demo({kind:'risk',nonce:'old'}));
  // One press starts a spin. A second press before completion is ignored.
  const spin=click('roll');
  assert.equal(elements.sheet.open,false);
@@ -52,18 +53,18 @@ const click=id=>elements[id].onclick();
  assert.equal(elements.sheet.open,false);
  assert.equal(elements.balance.textContent,'5 ₽');
  assert.match(elements.status.textContent,/−5 ₽/);
- click('normal');await click('roll');
+ await click('roll');
  assert.equal(elements.balance.textContent,'0 ₽');
  const s=JSON.parse([...storage.values()][0]);
  assert.equal(s.history.length,6);
- assert.ok(s.expiry>=Math.floor(Date.now()/1000)+38*86400-2);
+ assert.ok(s.expiry>=Math.floor(Date.now()/1000)+39*86400-2);
  click('roll');
  assert.equal(elements.amount.value,10);
  assert.equal(elements.balance.textContent,'0 ₽');
  click('close');
  // Check every winner and both sides of each sector boundary.
- for(const [mode,expected] of [['normal',[1,3,5,7,14,30]],['risk',[0,1,7,14,30]]]){
-   click(mode);
+ {
+   const expected=[1,3,5,7,14,30];
    const prizes=Array.from(vm.runInContext('layout.map(pair=>pair[0])',scope));
    assert.deepEqual([...prizes].sort((a,b)=>a-b),expected);
    const step=180/prizes.length;
@@ -95,7 +96,6 @@ const click=id=>elements[id].onclick();
  for(const d of [7,14,30])assert.match(scope.resultText(d),/Поздравляем/);
  for(const d of [1,3])assert.match(scope.resultText(d),/В следующий раз повезёт/);
  assert.doesNotMatch(scope.resultText(5),/Поздравляем/);
- assert.match(scope.resultText(0),/0 дней/);
  let pieces=0;
  scope.window.matchMedia=()=>({matches:false});
  scope.document.createElement=()=>({style:{},animate(frames){

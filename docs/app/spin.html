@@ -14,13 +14,12 @@ main,dialog{width:min(100%,470px);margin:auto}
 main{padding:18px 17px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;min-height:100dvh;gap:13px;text-align:center}
 h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-.8px}h2{font-size:21px}
 small,p{color:var(--muted);font-size:13px}small{display:block}
-header,.row,.wallet,.choices,.pair{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header,.row,.wallet,.pair{display:flex;align-items:center;justify-content:space-between;gap:8px}
 header span{font-size:11px;letter-spacing:1px;color:#c4caff;background:#938aff22;padding:5px 10px;border-radius:20px}
-.wallet,.choices,.panel{background:#ffffff0c;border:1px solid var(--edge);border-radius:21px}
+.wallet,.panel{background:#ffffff0c;border:1px solid var(--edge);border-radius:21px}
 .wallet{padding:13px 15px;text-align:left}.wallet strong{font-size:24px}
-.blue,.choices [aria-pressed=true]{background:var(--accent);box-shadow:0 6px 20px #3746bd44}
-.choices{padding:5px;gap:4px}.choices button,.pair button{flex:1}
-.choices button{background:none;color:#b9c3df}.choices [aria-pressed=true]{color:white}
+.blue{background:var(--accent);box-shadow:0 6px 20px #3746bd44}
+.pair button{flex:1}
 .link{padding:5px;color:#a6c1ff;background:none;font-size:14px}
 #note{font-weight:650;font-size:16px;margin-top:3px}
 .stage{flex-shrink:0;--light:#379bff;position:relative;margin:auto -17px 0;aspect-ratio:1.29;overflow:hidden;isolation:isolate}
@@ -45,7 +44,7 @@ canvas{width:100%;position:absolute;top:8%;left:0;transform-origin:center}
 #account{padding:0;text-align:left;background:none}
 #account small{color:#bed3ff}
 #plans{display:none}
-main.checkout .choices,main.checkout #details,main.checkout .stage,main.checkout #roll{display:none}
+main.checkout #details,main.checkout .stage,main.checkout #roll{display:none}
 main.checkout #plans{display:block}
 #plans .row{width:100%;padding:17px 14px;margin-top:12px;border:1px solid var(--edge)}
 #plans .row b{color:#accaff}
@@ -68,8 +67,7 @@ input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 <main id="screen">
 <header><h1 id="heading">Evermore Spin</h1><span>ТЕСТ</span></header>
 <div class="wallet"><button id="account" aria-label="Баланс и оплата подписки"><small>Баланс ›</small><strong id="balance">—</strong></button><button class="blue" id="fund">＋ Пополнить</button></div>
-<div class="choices"><button id="normal" aria-pressed="true">Обычный</button><button id="risk" aria-pressed="false">Азартный</button></div>
-<div id="details"><div id="note">От 1 до 30 дней VPN</div><button class="link" id="odds">Шансы выигрыша</button></div>
+<div id="details"><div id="note">Каждый прокрут даёт от 1 до 30 дней VPN</div><button class="link" id="odds">Шансы выигрыша</button></div>
 <div id="stage" class="stage" aria-hidden="true"><div class="mask"><canvas width="1080" height="1080" id="wheel"></canvas><div id="beam"></div><svg id="outline" viewBox="0 0 1080 1080"><path id="edge" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></div><div id="flare"></div>
 <svg class="shield" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="2.3" stroke-linejoin="round"><path d="M16 2L28 7V16Q27 25 16 30Q5 25 4 16V7Z"/><path d="M10 15L15 20L23 11"/></svg></div>
 <p id="status" role="status"></p>
@@ -85,13 +83,14 @@ input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const odds={normal:[[1,420],[3,320],[5,170],[7,70],[14,18],[30,2]],risk:[[0,600],[1,185],[7,115],[14,60],[30,40]]};
-const prices={normal:5,risk:5,week:19,month:49};
-const names={deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Обычный',risk:'Азартный'};
-const colors={0:'#394865',1:'#007fdc',3:'#123ed5',5:'#6d13ce',7:'#ce075e',14:'#e74800',30:'#d88600'};
-const lights={0:'#94b1df',1:'#00caff',3:'#347aff',5:'#ae47ff',7:'#ff167a',14:'#ff6505',30:'#ffca12'};
+const odds={normal:[[1,420],[3,320],[5,170],[7,70],[14,18],[30,2]]};
+const prices={normal:5,week:19,month:49};
+const names={deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Прокрутка'};
+const colors={1:'#007fdc',3:'#123ed5',5:'#6d13ce',7:'#ce075e',14:'#e74800',30:'#d88600'};
+const lights={1:'#00caff',3:'#347aff',5:'#ae47ff',7:'#ff167a',14:'#ff6505',30:'#ffca12'};
 const label=n=>n+' '+(n===1?'день':n===3?'дня':'дней');
-let mode='normal',state,busy=false,retry=null;
+const mode='normal';
+let state,busy=false,retry=null;
 const server=location.origin==='http://127.0.0.1:8787';
 const sheet=$('sheet'), wheel=$('wheel'),stage=$('stage');
 let rotation=0,layout=[],duration=5000,turns=4;
@@ -103,7 +102,6 @@ function shuffleLayout(){
  }
 }
 function resultText(days){
- if(!days)return 'Выпало 0 дней · −5 ₽';
  const value=label(days)+' · −5 ₽';
  if(days>=7)return 'Поздравляем! +'+value;
  return 'Начислено '+value+(days<=3?' · В следующий раз повезёт!':'');
@@ -215,18 +213,6 @@ function dialog(title,html,action,cb){
  if(!sheet.open)sheet.showModal();
 }
 $('close').onclick=()=>sheet.close();
-function choose(next){
- if(busy)return;
- mode=next;
- shuffleLayout();
- $('status').classList.remove('big');
- $('rain').replaceChildren();
- for(const k of Object.keys(odds))$(k).setAttribute('aria-pressed',String(k===mode));
- $('status').textContent='';
- $('note').textContent=mode==='risk'?'Шанс остаться без приза — 60%':'От 1 до 30 дней VPN';
- draw();
-}
-$('normal').onclick=()=>choose('normal');$('risk').onclick=()=>choose('risk');
 $('odds').onclick=()=>dialog(names[mode],odds[mode].map(([d,w])=>'<div class="row"><b><span style="color:'+lights[d]+'">●</span> '+label(d)+'</b><b>'+(w/10).toLocaleString('ru')+'%</b></div>').join('')+'<p>Сектора перемешиваются до розыгрыша. Их размер и порядок не отражают вероятность. Каждый результат независим.</p>');
 
 const key='evermore-spin-preview-v1';
@@ -280,7 +266,7 @@ function render(){
  $('roll').textContent=busy?'Подождите…':retry?'Проверить операцию':state.balance<5?'Пополнить для прокрутки · 5 ₽':'Крутить · 5 ₽';
  $('fund').textContent=state.pending?'Проверить счёт':'＋ Пополнить';
  $('test').textContent=(state.provider?'ЮKassa · тестовый магазин. ':'Имитация оплаты. ')+'Деньги не списываются, реальный VPN не меняется.';
- if(retry)for(const k of ['fund','normal','risk','week','month'])$(k).disabled=true;
+ if(retry)for(const k of ['fund','week','month'])$(k).disabled=true;
 }
 function pending(){
  const [id,amount,url]=state.pending;
@@ -357,7 +343,7 @@ $('roll').onclick=()=>{
  if(state.balance<5)return fund();
  return run({kind:mode,nonce:nonce()});
 };
-$('history').onclick=()=>dialog('История операций',state.history.map(([k,a,d,t])=>'<div class="row"><div>'+names[k]+(k==='deposit'?'':' · '+label(d))+'<small>'+new Date(t*1000).toLocaleString('ru')+'</small></div><b>'+(a>0?'+':'')+Number(a)+' ₽</b></div>').join('')||'<p>Пока нет операций</p>');
+$('history').onclick=()=>dialog('История операций',state.history.map(([k,a,d,t])=>'<div class="row"><div>'+(names[k]||'Архивная операция')+(k==='deposit'?'':' · '+label(d))+'<small>'+new Date(t*1000).toLocaleString('ru')+'</small></div><b>'+(a>0?'+':'')+Number(a)+' ₽</b></div>').join('')||'<p>Пока нет операций</p>');
 window.addEventListener('message',e=>{
  if(e.source!==parent||e.origin!==location.origin||!['plans','wheel'].includes(e.data))return;
  page(e.data==='plans');
@@ -365,8 +351,12 @@ window.addEventListener('message',e=>{
 window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!retry)run({kind:'state'})});
 window.addEventListener('storage',e=>{if(!server&&e.key===key&&!busy)run({kind:'state'})});
 const saved=server?JSON.parse(sessionStorage.getItem('spin-active')||'null'):null;
-choose(saved&&saved.kind==='risk'?'risk':'normal');
-run(saved||{kind:'state'});
+shuffleLayout();
+draw();
+if(saved&&!Object.hasOwn(prices,saved.kind)&&saved.kind!=='deposit'){
+ sessionStorage.removeItem('spin-active');
+ run({kind:'state'});
+}else run(saved||{kind:'state'});
 </script>
 </body>
 </html>

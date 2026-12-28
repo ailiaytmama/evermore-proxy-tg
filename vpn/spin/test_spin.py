@@ -15,8 +15,7 @@ class QA(unittest.TestCase):
         return transact(self.db,user,dict(kind=kind,nonce=f'{n:032x}',amount=amount),self.shop,lambda _:ticket)
 
     def test_exact_distribution(self):
-        for mode, counts, total in [('normal',{1:420,3:320,5:170,7:70,14:18,30:2},3032),
-                                    ('risk',{0:600,1:185,7:115,14:60,30:40},3030)]:
+        for mode, counts, total in [('normal',{1:420,3:320,5:170,7:70,14:18,30:2},3032)]:
             hist = Counter(prize(mode,t) for t in range(1000))
             self.assertEqual(hist,counts)
             self.assertEqual(sum(hist.elements()),total)
@@ -27,10 +26,13 @@ class QA(unittest.TestCase):
             self.send('deposit',1,78)
             self.assertEqual(self.send('week',2)['balance'],59)
             self.assertEqual(self.send('normal',3)['balance'],54)
-            r=self.send('risk',4)
-            self.assertEqual((r['days'],r['balance'],r['expiry']),(0,49,1800000000+8*DAY))
+            with self.assertRaises(ValueError):
+                self.send('risk',4)
+            self.assertEqual(self.send()['balance'],54)
+            r=self.send('normal',4)
+            self.assertEqual((r['days'],r['balance'],r['expiry']),(1,49,1800000000+9*DAY))
             r=self.send('month',5)
-            self.assertEqual((r['balance'],r['expiry']),(0,1800000000+38*DAY))
+            self.assertEqual((r['balance'],r['expiry']),(0,1800000000+39*DAY))
             self.assertEqual(self.send('month',5),r)
             self.assertEqual(len(r['history']),5)
             self.assertEqual(self.send(user='b')['balance'],0)
@@ -80,10 +82,10 @@ class QA(unittest.TestCase):
         for k in ['week','month','bad']:
             with self.assertRaises(ValueError):
                 self.send(k,2)
-        self.assertEqual(self.send('risk',3,ticket=999)['days'],30)
+        self.assertEqual(self.send('normal',3,ticket=999)['days'],30)
         self.send('normal',4)
         with self.assertRaises(ValueError):
-            self.send('risk',5)
+            self.send('normal',5)
         self.assertEqual(self.send()['balance'],0)
 
     def test_deposits(self):
