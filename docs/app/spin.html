@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evermore Spin • Тест</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--muted:#b3bcd8;--edge:#ffffff22;--accent:linear-gradient(115deg,#648df7,#8666ed)}
+body{margin:0;color:#f6f7ff;background:radial-gradient(ellipse at 0 0,#45206377,transparent 58%),radial-gradient(ellipse at 100% 80%,#19398788,transparent 60%),#090e20 fixed;font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit;border:0;border-radius:15px;background:#ffffff0d;font-weight:650;padding:12px;cursor:pointer}
+button:active{transform:scale(.985)}button:disabled{opacity:.6;cursor:default}
+main,dialog{width:min(100%,470px);margin:auto}
+main{padding:18px 17px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;min-height:100dvh;gap:13px;text-align:center}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-.8px}h2{font-size:21px}
+small,p{color:var(--muted);font-size:13px}small{display:block}
+header,.row,.wallet,.choices,.pair{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header span{font-size:11px;letter-spacing:1px;color:#c4caff;background:#938aff22;padding:5px 10px;border-radius:20px}
+.wallet,.choices,.panel{background:#ffffff0c;border:1px solid var(--edge);border-radius:21px}
+.wallet{padding:13px 15px;text-align:left}.wallet strong{font-size:24px}
+.blue,.choices [aria-pressed=true]{background:var(--accent);box-shadow:0 6px 20px #3746bd44}
+.choices{padding:5px;gap:4px}.choices button,.pair button{flex:1}
+.choices button{background:none;color:#b9c3df}.choices [aria-pressed=true]{color:white}
+.link{padding:5px;color:#a6c1ff;background:none;font-size:14px}
+#note{font-weight:650;font-size:16px;margin-top:3px}
+.stage{position:relative;margin:auto -17px 0;aspect-ratio:1.55;overflow:hidden;isolation:isolate}
+canvas{width:100%;position:absolute;top:8%;left:0;transform-origin:center}
+.stage:before{content:"";position:absolute;z-index:3;top:2%;left:calc(50% - 13px);border:13px solid transparent;border-top:23px solid white;filter:drop-shadow(0 1px 5px #adbcff)}
+.mask{position:absolute;inset:0;mask-image:linear-gradient(#000 0% 61%,transparent 89%)}
+.shield{position:absolute;width:18%;left:41%;top:71%;padding:4%;border:1.5px solid white;border-radius:50%;background:radial-gradient(#3c4b8c,#121b3b);box-shadow:0 0 20px #8fafff,inset 0 0 12px #a5bfff;filter:drop-shadow(0 0 4px #a0bbff)}
+#roll{font-size:18px;padding:16px;border-radius:20px}
+.panel{padding:13px;text-align:left}.pair{margin-top:11px}.pair button{font-size:14px;padding:12px 4px;color:#dce6ff;background:#94b1ff1c}
+.row{padding:10px 0;border-bottom:1px solid var(--edge);text-align:left}.row:last-child{border:0}
+dialog{border:1px solid var(--edge);background:#151d34;padding:21px;border-radius:24px;margin:auto auto 0;max-height:92dvh}
+dialog::backdrop{background:#030719bf;backdrop-filter:blur(4px)}
+dialog header{margin-bottom:14px}dialog header button{border-radius:50%;width:36px;height:36px;padding:0;font-size:22px}
+dialog p{margin:9px 0;font-size:15px}dialog .blue{width:100%;margin-top:15px}
+input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
+#status{color:#ffd7ac}#status:empty{display:none}
+@media(max-height:700px){main{gap:8px;padding-top:10px}.wallet{padding:8px 13px}.stage{width:min(100vw,330px);margin:auto auto 0;align-self:center}h1{font-size:25px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Evermore Spin</h1><span>ТЕСТ</span></header>
+<div class="wallet"><div><small>Общий баланс</small><strong id="balance">—</strong></div><button class="blue" id="fund">＋ Пополнить</button></div>
+<div class="choices"><button id="normal" aria-pressed="true">Обычный</button><button id="risk" aria-pressed="false">Азартный</button></div>
+<div><div id="note">От 1 до 30 дней VPN</div><button class="link" id="odds">Шансы выигрыша</button></div>
+<div class="stage" aria-hidden="true"><div class="mask"><canvas width="1080" height="1080" id="wheel"></canvas></div>
+<svg class="shield" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="2.3" stroke-linejoin="round"><path d="M16 2L28 7V16Q27 25 16 30Q5 25 4 16V7Z"/><path d="M10 15L15 20L23 11"/></svg></div>
+<p id="status" role="status"></p>
+<button class="blue" id="roll" disabled>Крутить · 5 ₽</button>
+<section class="panel" id="plans"><b>Подписка без прокрутки</b><small id="expiry"></small><div class="pair"><button id="week">7 дней · 19 ₽</button><button id="month">30 дней · 49 ₽</button></div></section>
+<div><button class="link" id="history">История операций</button><small id="test">Тестовые рубли и дни. Реальный VPN не меняется.</small></div>
+</main>
+<dialog id="sheet" aria-labelledby="title"><header><h2 id="title"></h2><button aria-label="Закрыть" id="close">×</button></header><div id="content"></div></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const odds={normal:[[1,420],[3,320],[5,170],[7,70],[14,18],[30,2]],risk:[[0,600],[1,185],[7,115],[14,60],[30,40]]};
+const prices={normal:5,risk:5,week:19,month:49};
+const names={deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Обычный',risk:'Азартный'};
+const colors={0:'#8494af',1:'#72b9ff',3:'#6688ec',5:'#af8df4',7:'#ed94cc',14:'#ffac79',30:'#ffca50'};
+const label=n=>n+' '+(n===1?'день':n===3?'дня':'дней');
+let mode='normal',state,busy=false,retry=null;
+const server=location.origin==='http://127.0.0.1:8787';
+const sheet=$('sheet'), wheel=$('wheel');
+const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+
+function draw(){
+ const ctx=wheel.getContext('2d'),n=odds[mode].length,step=Math.PI/n;
+ ctx.setTransform(1,0,0,1,540,540);ctx.clearRect(-540,-540,1080,1080);
+ wheel.style.transform='rotate(0deg)';
+ for(let i=0;i<2*n;i++){
+   const d=odds[mode][i%n][0],color=colors[d];
+   ctx.save();ctx.rotate((i+.5)*step-Math.PI/2);
+   const g=ctx.createRadialGradient(0,0,40,0,0,500);
+   g.addColorStop(0,'#2c3465');g.addColorStop(.63,color);g.addColorStop(1,color+'cc');
+   ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(0,0);
+   ctx.arc(0,0,501,-Math.PI/2-step/2,-Math.PI/2+step/2);ctx.closePath();ctx.fill();
+   ctx.strokeStyle='#ffffff44';ctx.lineWidth=2;ctx.stroke();
+   if(d===30){ctx.shadowBlur=30;ctx.shadowColor='#ffd15a';ctx.strokeStyle='#ffec94';ctx.lineWidth=10;ctx.beginPath();ctx.arc(0,0,504,-Math.PI/2-step/2,-Math.PI/2+step/2);ctx.stroke()}
+   ctx.translate(0,-360);ctx.rotate(-((i%n+.5)*step-Math.PI/2)*.55);
+   ctx.textAlign='center';ctx.fillStyle='white';ctx.shadowColor='#07103399';ctx.shadowBlur=10;ctx.shadowOffsetY=4;
+   ctx.font='bold 73px sans-serif';ctx.fillText(d,0,0);ctx.font='600 35px sans-serif';ctx.fillText(label(d).split(' ')[1],0,46);
+   ctx.restore();
+ }
+ ctx.beginPath();ctx.arc(0,0,514,0,2*Math.PI);ctx.strokeStyle='#b4c8ff77';ctx.lineWidth=25;ctx.stroke();
+ ctx.fillStyle='white';ctx.shadowColor='#bad8ff';ctx.shadowBlur=14;
+ for(let i=0;i<48;i++){ctx.beginPath();ctx.arc(514*Math.cos(i*Math.PI/24),514*Math.sin(i*Math.PI/24),5,0,7);ctx.fill()}
+ ctx.shadowBlur=0;
+}
+
+function dialog(title,html,action,cb){
+ $('title').textContent=title;$('content').innerHTML=html;
+ if(action){
+   const b=document.createElement('button');b.className='blue';b.textContent=action;b.id='accept';b.onclick=cb;
+   $('content').append(b);
+ }
+ if(!sheet.open)sheet.showModal();
+}
+$('close').onclick=()=>sheet.close();
+function choose(next){
+ if(busy)return;
+ mode=next;
+ for(const k of Object.keys(odds))$(k).setAttribute('aria-pressed',String(k===mode));
+ $('note').textContent=mode==='risk'?'Шанс остаться без приза — 60%':'От 1 до 30 дней VPN';
+ draw();
+}
+$('normal').onclick=()=>choose('normal');$('risk').onclick=()=>choose('risk');
+$('odds').onclick=()=>dialog(names[mode],odds[mode].map(([d,w])=>'<div class="row"><b style="color:'+colors[d]+'">'+label(d)+'</b><b>'+(w/10).toLocaleString('ru')+'%</b></div>').join('')+'<p>Размер секторов не отражает вероятность. Каждый результат независим.</p>');
+
+const key='evermore-spin-preview-v1';
+let memory;
+function demo(req){
+ // Only for the offline mock. No local amount, identity or days go to the server.
+ let s=memory||{balance:0,expiry:0,history:[]};
+ try{s=JSON.parse(localStorage.getItem(key))||s}catch{}
+ const k=req.kind;
+ if(k==='state'||s.last===req.nonce)return s;
+ if(k==='deposit'&&(!Number.isInteger(req.amount)||req.amount<10||req.amount>10000))throw Error('Проверьте сумму');
+ const delta=k==='deposit'?req.amount:-prices[k];
+ if(!Number.isFinite(delta)||s.balance+delta<0)throw Error('Недостаточно средств');
+ let days=k==='week'?7:k==='month'?30:0;
+ if(odds[k]){
+   let t;
+   do{t=crypto.getRandomValues(new Uint16Array(1))[0]}while(t>=65000);
+   t%=1000;
+   days=odds[k].find(([,w])=>(t-=w)<0)[0];
+ }
+ const now=Math.floor(Date.now()/1000);
+ s.balance+=delta;s.days=days;s.last=req.nonce;
+ if(days)s.expiry=Math.max(now,s.expiry)+days*86400;
+ s.history.unshift([k,delta,days,now]);s.history.length=Math.min(20,s.history.length);
+ memory=s;try{localStorage.setItem(key,JSON.stringify(s))}catch{}
+ return s;
+}
+async function request(req){
+ if(!server)return navigator.locks?navigator.locks.request(key,()=>demo(req)):demo(req);
+ const res=await fetch('/qa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req),signal:AbortSignal.timeout(25000)});
+ const s=await res.json();
+ if(!res.ok)throw Object.assign(Error(s.error),{definite:res.status===409||res.status===400});
+ return s;
+}
+function render(){
+ for(const b of document.querySelectorAll('main button'))b.disabled=busy||!state;
+ $('roll').disabled=busy||(!state&&!retry);
+ if(!state){$('roll').textContent=retry?'Обновить':'Загрузка…';return}
+ $('balance').textContent=state.balance+' ₽';
+ $('expiry').textContent=state.expiry>Date.now()/1000?'Тестовый доступ до '+new Date(state.expiry*1000).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}):'Тестовый доступ не активирован';
+ $('roll').textContent=busy?'Подождите…':retry?'Проверить операцию':state.balance<5?'Пополнить для прокрутки · 5 ₽':'Крутить · 5 ₽';
+ $('fund').textContent=state.pending?'Проверить счёт':'＋ Пополнить';
+ $('test').textContent=(state.provider?'ЮKassa · тестовый магазин. ':'Имитация оплаты. ')+'Деньги не списываются, реальный VPN не меняется.';
+ if(retry)for(const k of ['fund','normal','risk','week','month'])$(k).disabled=true;
+}
+function pending(){
+ const [id,amount,url]=state.pending;
+ dialog('Счёт на '+amount+' ₽','<p>Только тестовая карта. После оплаты проверьте статус.</p>','Проверить статус',()=>run({kind:'deposit',amount,nonce:id}));
+ if(url){
+   const a=document.createElement('a');a.textContent='Открыть тестовую ЮKassa';a.target='_blank';a.rel='noopener noreferrer';a.href=url;
+   $('content').prepend(a);
+ }
+}
+function fund(min=10){
+ if(state.pending)return pending();
+ dialog('Пополнить баланс','<p>На балансе '+state.balance+' ₽ · минимум 10 ₽</p><input aria-label="Сумма в рублях" type="number" inputmode="numeric" min="10" max="10000" id="amount"><div class="pair">'+[10,25,50,100].map(n=>'<button data-amount="'+n+'">'+n+' ₽</button>').join('')+'</div><p id="after"></p>',state.provider?'Создать тестовый счёт':'Пополнить тестовый баланс',()=>run({kind:'deposit',nonce:nonce(),amount:$('amount').valueAsNumber}));
+ const input=$('amount');
+ input.oninput=()=>{
+   $('accept').disabled=!input.value||!input.validity.valid;
+   $('after').textContent=$('accept').disabled?'Введите целое число от 10 до 10 000':'После пополнения '+(state.balance+input.valueAsNumber)+' ₽';
+ };
+ for(const b of sheet.querySelectorAll('[data-amount]'))b.onclick=()=>{input.value=b.dataset.amount;input.oninput()};
+ input.value=Math.max(10,min);input.oninput();
+}
+function review(k){
+ if(!state||busy||retry)return;
+ const cost=prices[k],left=state.balance-cost;
+ if(left<0)return fund(-left);
+ const spin=!!odds[k];
+ dialog(spin?names[k]+' режим':'Подписка на '+label(k==='week'?7:30),
+   '<p>'+(k==='risk'?'В 60% случаев вы получите 0 дней. Стоимость прокрутки списывается при любом исходе.':spin?'Гарантированно от 1 до 30 дней.':'Срок прибавится к действующей тестовой подписке без прокрутки.')+'</p><div class="row">Баланс после списания<b>'+left+' ₽</b></div>',
+   (spin?'Крутить':'Купить')+' за '+cost+' ₽',()=>run({kind:k,nonce:nonce()}));
+}
+async function run(req){
+ if(busy)return;
+ busy=true;sheet.close();retry=null;render();$('status').textContent='';
+ try{
+   if(server && req.kind!=='state')sessionStorage.setItem('spin-active',JSON.stringify(req));
+   state=await request(req);
+   if(server)sessionStorage.removeItem('spin-active');
+   if(req.kind==='state')return;
+   if(state.pending&&req.kind==='deposit')return pending();
+   if(state.status==='canceled')return dialog('Платёж отменён','<p>Баланс не изменился.</p>');
+   if(odds[req.kind]){
+     const list=odds[req.kind],i=list.findIndex(([d])=>d===state.days);
+     const angle=1080+90-(i+.5)*180/list.length;
+     const end='rotate('+angle+'deg)';
+     if(wheel.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+       await wheel.animate([{transform:'rotate(0deg)'},{transform:end}],{duration:2900,easing:'cubic-bezier(.12,.65,.14,1)'}).finished.catch(()=>{});
+     }
+     wheel.style.transform=end;
+   }
+   render();
+   dialog(req.kind==='deposit'?'Баланс пополнен':state.days?'Начислено '+label(state.days):'Выпало 0 дней',
+     '<p>Баланс '+state.balance+' ₽</p><p>'+$('expiry').textContent+'</p>','Готово',()=>sheet.close());
+ }catch(e){
+   if(server&&!e.definite)retry=req;
+   if(server&&e.definite)sessionStorage.removeItem('spin-active');
+   if(!state&&!retry)retry={kind:'state'};
+   $('status').textContent=retry?'Нет подтверждения. Проверьте операцию ещё раз.':e.message;
+ }finally{busy=false;render()}
+}
+$('fund').onclick=()=>fund();
+$('week').onclick=()=>review('week');$('month').onclick=()=>review('month');
+$('roll').onclick=()=>retry?run(retry):review(mode);
+$('history').onclick=()=>dialog('История операций',state.history.map(([k,a,d,t])=>'<div class="row"><div>'+names[k]+(k==='deposit'?'':' · '+label(d))+'<small>'+new Date(t*1000).toLocaleString('ru')+'</small></div><b>'+(a>0?'+':'')+Number(a)+' ₽</b></div>').join('')||'<p>Пока нет операций</p>');
+window.addEventListener('message',e=>{
+ if(e.source===parent&&e.origin===location.origin&&e.data==='plans')$('plans').scrollIntoView({block:'center'});
+});
+window.addEventListener('pageshow',e=>{if(e.persisted&&!busy&&!retry)run({kind:'state'})});
+window.addEventListener('storage',e=>{if(!server&&e.key===key&&!busy)run({kind:'state'})});
+const saved=server?JSON.parse(sessionStorage.getItem('spin-active')||'null'):null;
+choose(saved&&saved.kind==='risk'?'risk':'normal');
+run(saved||{kind:'state'});
+</script>
+</body>
+</html>
