@@ -1159,24 +1159,32 @@ if (location.origin === 'http://127.0.0.1:8787' || location.protocol === 'file:'
   tab.setAttribute('aria-label','Evermore Spin');
   tab.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7m0 4v7M3 12h7m4 0h7M6 6l4.6 4.6m2.8 2.8L18 18M6 18l4.6-4.6m2.8-2.8L18 6"/></svg>';
   document.querySelector('nav [data-v=refs]').before(tab);
-  tab.onclick = () => go('spin');
-  function openPlans() {
-    go('spin');
-    frame.contentWindow.postMessage('plans',location.protocol==='file:'?'*':location.origin);
+  let destination = 'wheel';
+  function sendDestination() {
+    frame.contentWindow.postMessage(destination,location.protocol==='file:'?'*':location.origin);
   }
+  frame.addEventListener('load',sendDestination);
+  function openWalletPage(page) {
+    destination = page;
+    go('spin');
+    sendDestination();
+  }
+  tab.onclick = () => openWalletPage('wheel');
+  const openPlans = () => openWalletPage('plans');
   const mainBuy = document.querySelector('#v-home [onclick="pay()"]');
   mainBuy.onclick = openPlans;
-  mainBuy.textContent = 'Купить с баланса · Тест';
+  mainBuy.textContent = 'Продлить подписку · Тест';
   const direct = mainBuy.cloneNode(true);
   const placeholder = document.createElement('span');
   placeholder.id = 'price';
   placeholder.hidden = true;
   mainBuy.append(placeholder);
+  direct.textContent = 'Оформить подписку · Тест';
   direct.onclick = openPlans;
   document.getElementById('v-key').prepend(direct);
   const help = document.createElement('details');
   help.className = 'faq';
-  help.innerHTML = '<summary>Как работает тестовый баланс?</summary><p>Пополнение от 10 ₽. Прокрутка стоит 5 ₽, в азартном режиме шанс получить 0 дней — 60%. Можно сразу купить 7 дней за 19 ₽ или 30 дней за 49 ₽. Баланс и срок видны в Evermore Spin. Данные теста хранятся отдельно. Реальных списаний, ключей и реферальных бонусов нет.</p>';
+  help.innerHTML = '<summary>Как работает тестовый баланс?</summary><p>Пополнение от 10 ₽. Прокрутка стоит 5 ₽, в азартном режиме шанс получить 0 дней — 60%. Можно сразу купить 7 дней за 19 ₽ или 30 дней за 49 ₽. Нажмите «Продлить подписку» на главной или на сумму баланса в Evermore Spin. На экране оформления видны баланс и срок. Данные теста хранятся отдельно. Реальных списаний, ключей и реферальных бонусов нет.</p>';
   const renewal = [...document.querySelectorAll('#v-help details')].find(el=>el.querySelector('summary')?.textContent==='Как продлить подписку?');
   if (renewal) renewal.replaceWith(help);
   else document.getElementById('v-help').prepend(help);
