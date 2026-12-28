@@ -23,7 +23,7 @@ header span{font-size:11px;letter-spacing:1px;color:#c4caff;background:#938aff22
 .choices button{background:none;color:#b9c3df}.choices [aria-pressed=true]{color:white}
 .link{padding:5px;color:#a6c1ff;background:none;font-size:14px}
 #note{font-weight:650;font-size:16px;margin-top:3px}
-.stage{flex-shrink:0;--light:#379bff;position:relative;margin:auto -17px 0;aspect-ratio:1.55;overflow:hidden;isolation:isolate}
+.stage{flex-shrink:0;--light:#379bff;position:relative;margin:auto -17px 0;aspect-ratio:1.29;overflow:hidden;isolation:isolate}
 canvas{width:100%;position:absolute;top:8%;left:0;transform-origin:center}
 .stage:before{content:"";position:absolute;z-index:3;top:2%;left:calc(50% - 13px);border:13px solid transparent;border-top:23px solid white;filter:drop-shadow(0 1px 4px white) drop-shadow(0 3px 9px var(--light))}
 #beam,#flare{position:absolute;pointer-events:none;mix-blend-mode:screen;opacity:0}
@@ -33,7 +33,15 @@ canvas{width:100%;position:absolute;top:8%;left:0;transform-origin:center}
  mask-image:conic-gradient(from var(--start),#000 0 var(--arc),transparent var(--arc) 360deg)}
 #flare{width:37%;height:43%;top:0;left:31.5%;
  background:radial-gradient(ellipse at 50% 30%,white 0%,var(--light) 17%,transparent 63%)}
-.stage.lit #beam{opacity:.55}.stage.lit #flare{opacity:.82}
+.stage.lit #beam{opacity:.64}.stage.lit #flare{opacity:.95}
+#wheel,#beam,#outline{width:120%;left:-10%;top:8%;position:absolute}
+#outline{opacity:0;transform:rotate(var(--start));filter:drop-shadow(0 0 3px var(--light)) drop-shadow(0 0 7px var(--light))}
+.stage.lit #outline{opacity:1}
+.stage.lit #wheel{filter:brightness(.77)}
+.stage.lit .shield{box-shadow:0 0 20px var(--light),inset 0 0 13px var(--light)}
+#rain{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:10}
+#rain i{position:absolute;top:-20px;width:7px;height:14px;border-radius:2px}
+#status.big{font-size:19px;color:#ffdb58;text-shadow:0 0 18px #ffa60077}
 #account{padding:0;text-align:left;background:none}
 #account small{color:#bed3ff}
 #plans{display:none}
@@ -53,7 +61,7 @@ dialog header{margin-bottom:14px}dialog header button{border-radius:50%;width:36
 dialog p{margin:9px 0;font-size:15px}dialog .blue{width:100%;margin-top:15px}
 input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 #status{color:#ffde9a;min-height:1.35em;font-size:15px;font-weight:650}
-@media(max-height:700px){main{gap:8px;padding-top:10px}.wallet{padding:8px 13px}.stage{width:min(100%,330px);margin:auto auto 0;align-self:center}h1{font-size:25px}}
+@media(max-height:700px){main{gap:8px;padding-top:10px}.wallet{padding:8px 13px}.stage{margin:auto -17px 0}h1{font-size:25px}}
 </style>
 </head>
 <body>
@@ -62,7 +70,7 @@ input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 <div class="wallet"><button id="account" aria-label="Баланс и оплата подписки"><small>Баланс ›</small><strong id="balance">—</strong></button><button class="blue" id="fund">＋ Пополнить</button></div>
 <div class="choices"><button id="normal" aria-pressed="true">Обычный</button><button id="risk" aria-pressed="false">Азартный</button></div>
 <div id="details"><div id="note">От 1 до 30 дней VPN</div><button class="link" id="odds">Шансы выигрыша</button></div>
-<div id="stage" class="stage" aria-hidden="true"><div class="mask"><canvas width="1080" height="1080" id="wheel"></canvas><div id="beam"></div></div><div id="flare"></div>
+<div id="stage" class="stage" aria-hidden="true"><div class="mask"><canvas width="1080" height="1080" id="wheel"></canvas><div id="beam"></div><svg id="outline" viewBox="0 0 1080 1080"><path id="edge" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg></div><div id="flare"></div>
 <svg class="shield" viewBox="0 0 32 32" fill="none" stroke="white" stroke-width="2.3" stroke-linejoin="round"><path d="M16 2L28 7V16Q27 25 16 30Q5 25 4 16V7Z"/><path d="M10 15L15 20L23 11"/></svg></div>
 <p id="status" role="status"></p>
 <button class="blue" id="roll" disabled>Крутить · 5 ₽</button>
@@ -73,7 +81,7 @@ input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 <button class="link" id="back">← К колесу</button></section>
 <div><button class="link" id="history">История операций</button><small id="test">Тестовые рубли и дни. Реальный VPN не меняется.</small></div>
 </main>
-<dialog id="sheet" aria-labelledby="title"><header><h2 id="title"></h2><button aria-label="Закрыть" id="close">×</button></header><div id="content"></div></dialog>
+<div id="rain" aria-hidden="true"></div><dialog id="sheet" aria-labelledby="title"><header><h2 id="title"></h2><button aria-label="Закрыть" id="close">×</button></header><div id="content"></div></dialog>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -86,24 +94,60 @@ const label=n=>n+' '+(n===1?'день':n===3?'дня':'дней');
 let mode='normal',state,busy=false,retry=null;
 const server=location.origin==='http://127.0.0.1:8787';
 const sheet=$('sheet'), wheel=$('wheel'),stage=$('stage');
-let rotation=0;
+let rotation=0,layout=[],duration=5000,turns=4;
+function shuffleLayout(){
+ layout=odds[mode].slice();
+ for(let i=layout.length-1;i>0;i--){
+   const j=Math.floor(Math.random()*(i+1));
+   [layout[i],layout[j]]=[layout[j],layout[i]];
+ }
+}
+function resultText(days){
+ if(!days)return 'Выпало 0 дней · −5 ₽';
+ const value=label(days)+' · −5 ₽';
+ if(days>=7)return 'Поздравляем! +'+value;
+ return 'Начислено '+value+(days<=3?' · В следующий раз повезёт!':'');
+}
+function celebrate(){
+ if(!window.matchMedia||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const palette=['#ffd528','#ff3077','#17ccff','#8946ff','#ff7428','#36efb5'];
+ for(let i=0;i<88;i++){
+   const piece=document.createElement('i');
+   if(!piece.animate)return;
+   piece.style.left=Math.random()*100+'%';
+   piece.style.background=palette[i%palette.length];
+   $('rain').append(piece);
+   const drift=Math.random()*180-90;
+   const anim=piece.animate([
+     {transform:'translate(0,0) rotate(0deg)'},
+     {transform:'translate('+(-drift/2)+'px,40vh) rotate(320deg) rotateY(500deg)',offset:.52},
+     {transform:'translate('+drift+'px,110vh) rotate(790deg) rotateY(980deg)'}
+   ],{duration:1700+Math.random()*1600,delay:Math.random()*620,easing:'ease-in'});
+   anim.onfinish=()=>piece.remove();
+ }
+}
 function position(angle){
  const step=180/odds[mode].length;
  // The top half begins at -90 degrees and repeats after half a turn.
  const slot=(90-angle)/step;
  const index=Math.floor(slot);
- const list=odds[mode],days=list[((index%list.length)+list.length)%list.length][0];
+ const list=layout,days=list[((index%list.length)+list.length)%list.length][0];
  wheel.style.transform='rotate('+angle+'deg)';
  stage.style.setProperty('--light',lights[days]);
  stage.style.setProperty('--start',((index-slot)*step)+'deg');
  return days;
 }
 function startSpin(){
+ // Fix the layout and timing before asking for the outcome.
+ shuffleLayout();
+ draw();
+ duration=4800+Math.random()*1800;
+ turns=4+Math.floor(Math.random()*3);
  stage.classList.add('lit');
  if(typeof requestAnimationFrame!=='function'||matchMedia('(prefers-reduced-motion: reduce)').matches)return ()=>{};
  let last=performance.now(),handle;
  function advance(now){
-   rotation=(rotation+Math.max(0,now-last)*.96)%360;
+   rotation=(rotation+Math.max(0,now-last)*turns*1080/duration)%360;
    last=now;
    position(rotation);
    handle=requestAnimationFrame(advance);
@@ -112,15 +156,15 @@ function startSpin(){
  return ()=>cancelAnimationFrame(handle);
 }
 async function spinTo(days){
- const list=odds[mode],step=180/list.length;
+ const list=layout,step=180/list.length;
  const target=90-(list.findIndex(([d])=>d===days)+.5)*step;
- const travel=1080+((target-rotation+900)%360-180);
+ const travel=turns*360+((target-rotation+900)%360-180);
  stage.classList.add('lit');
  if(typeof requestAnimationFrame==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    const start=performance.now();
    await new Promise(resolve=>{
      function frame(now){
-       const t=Math.max(0,Math.min(1,(now-start)/3000));
+       const t=Math.max(0,Math.min(1,(now-start)/duration));
        position(rotation+travel*(1-(1-t)**3));
        if(t<1)requestAnimationFrame(frame);else resolve();
      }
@@ -135,13 +179,15 @@ const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toStr
 function draw(){
  const ctx=wheel.getContext('2d'),n=odds[mode].length,step=Math.PI/n;
  ctx.setTransform(1,0,0,1,540,540);ctx.clearRect(-540,-540,1080,1080);
+ const point=r=>(540+r*Math.sin(step))+' '+(540-r*Math.cos(step));
+ $('edge').setAttribute('d','M540 441 L540 22 A518 518 0 0 1 '+point(518)+' L'+point(99)+' Z');
  rotation=0;
  stage.classList.remove('lit');
  stage.style.setProperty('--arc',180/n+'deg');
  stage.style.setProperty('--light','#468cff');
  wheel.style.transform='rotate(0deg)';
  for(let i=0;i<2*n;i++){
-   const d=odds[mode][i%n][0],color=colors[d];
+   const d=layout[i%n][0],color=colors[d];
    ctx.save();ctx.rotate((i+.5)*step-Math.PI/2);
    const g=ctx.createRadialGradient(0,0,40,0,0,500);
    g.addColorStop(0,'#070d28');g.addColorStop(.6,color);g.addColorStop(.85,color);g.addColorStop(1,lights[d]);
@@ -172,13 +218,16 @@ $('close').onclick=()=>sheet.close();
 function choose(next){
  if(busy)return;
  mode=next;
+ shuffleLayout();
+ $('status').classList.remove('big');
+ $('rain').replaceChildren();
  for(const k of Object.keys(odds))$(k).setAttribute('aria-pressed',String(k===mode));
  $('status').textContent='';
  $('note').textContent=mode==='risk'?'Шанс остаться без приза — 60%':'От 1 до 30 дней VPN';
  draw();
 }
 $('normal').onclick=()=>choose('normal');$('risk').onclick=()=>choose('risk');
-$('odds').onclick=()=>dialog(names[mode],odds[mode].map(([d,w])=>'<div class="row"><b><span style="color:'+lights[d]+'">●</span> '+label(d)+'</b><b>'+(w/10).toLocaleString('ru')+'%</b></div>').join('')+'<p>Размер секторов не отражает вероятность. Каждый результат независим.</p>');
+$('odds').onclick=()=>dialog(names[mode],odds[mode].map(([d,w])=>'<div class="row"><b><span style="color:'+lights[d]+'">●</span> '+label(d)+'</b><b>'+(w/10).toLocaleString('ru')+'%</b></div>').join('')+'<p>Сектора перемешиваются до розыгрыша. Их размер и порядок не отражают вероятность. Каждый результат независим.</p>');
 
 const key='evermore-spin-preview-v1';
 let memory;
@@ -267,6 +316,8 @@ async function run(req){
  busy=true;sheet.close();retry=null;render();$('status').textContent='';
  try{
    if(server && req.kind!=='state')sessionStorage.setItem('spin-active',JSON.stringify(req));
+   $('status').classList.remove('big');
+   $('rain').replaceChildren();
    const stop=odds[req.kind]?startSpin():null;
    try{state=await request(req)}finally{stop?.()}
    if(server)sessionStorage.removeItem('spin-active');
@@ -280,7 +331,11 @@ async function run(req){
    if(odds[req.kind]){
      render();
      await spinTo(state.days);
-     $('status').textContent=state.days?'Начислено '+label(state.days)+' · −5 ₽':'Выпало 0 дней · −5 ₽';
+     $('status').textContent=resultText(state.days);
+     if(state.days>=7){
+       $('status').classList.add('big');
+       celebrate();
+     }
      return;
    }
    render();

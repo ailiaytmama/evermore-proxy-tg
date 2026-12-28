@@ -8,7 +8,7 @@ const elements={};
 const gradient={addColorStop(){}};
 const context=new Proxy({}, {get:()=>()=>gradient});
 function element(id){
- const el={style:{setProperty(k,v){this[k]=v}},classList:{
+ const el={replaceChildren(){},style:{setProperty(k,v){this[k]=v}},classList:{
   add(k){this[k]=true},remove(k){this[k]=false},toggle(k,v){this[k]=v}
  },setAttribute(){},getContext:()=>context,querySelectorAll:()=>[],
   append(b){elements[b.id]=b},validity:{valid:true},get valueAsNumber(){return Number(this.value)},
@@ -62,8 +62,10 @@ const click=id=>elements[id].onclick();
  assert.equal(elements.balance.textContent,'0 ₽');
  click('close');
  // Check every winner and both sides of each sector boundary.
- for(const [mode,prizes] of [['normal',[1,3,5,7,14,30]],['risk',[0,1,7,14,30]]]){
+ for(const [mode,expected] of [['normal',[1,3,5,7,14,30]],['risk',[0,1,7,14,30]]]){
    click(mode);
+   const prizes=Array.from(vm.runInContext('layout.map(pair=>pair[0])',scope));
+   assert.deepEqual([...prizes].sort((a,b)=>a-b),expected);
    const step=180/prizes.length;
    for(const [i,d] of prizes.entries()){
      await scope.spinTo(d);
@@ -89,6 +91,18 @@ const click=id=>elements[id].onclick();
  stop();assert.ok(canceled);
  await scope.spinTo(14);
  assert.equal(elements.stage.style['--light'],vm.runInContext('lights[14]',scope));
- assert.ok(clock>=3000);
+ assert.ok(clock>=4800&&clock<=6650);
+ for(const d of [7,14,30])assert.match(scope.resultText(d),/Поздравляем/);
+ for(const d of [1,3])assert.match(scope.resultText(d),/В следующий раз повезёт/);
+ assert.doesNotMatch(scope.resultText(5),/Поздравляем/);
+ assert.match(scope.resultText(0),/0 дней/);
+ let pieces=0;
+ scope.window.matchMedia=()=>({matches:false});
+ scope.document.createElement=()=>({style:{},animate(frames){
+   assert.match(frames[2].transform,/110vh/); pieces++;return {};
+ }});
+ scope.celebrate();assert.equal(pieces,88);
+ scope.window.matchMedia=()=>({matches:true});
+ scope.celebrate();assert.equal(pieces,88);
  console.log('PASS wallet checkout, immediate spin, double tap, result, sector colors, animation');
 })().catch(err=>{console.error(err);process.exitCode=1});
