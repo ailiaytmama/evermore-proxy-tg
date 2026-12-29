@@ -169,12 +169,12 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #terms b{color:var(--blue)}
 #options.systems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #options.systems button{margin:0;padding:17px 6px;border-radius:20px}
-#options.download{display:flex;flex-direction:row;gap:0;padding:0;overflow:hidden}
-#options.download button{display:flex;align-items:center;justify-content:center;min-height:56px;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
-#options.download .address{flex:1;min-width:0;flex-direction:column;align-items:flex-start;padding:10px 0 10px 18px;gap:5px}
+#options .download{display:flex;flex-direction:row;gap:0;padding:0;overflow:hidden}
+#options .download button{display:flex;align-items:center;justify-content:center;min-height:56px;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+#options .download .address{flex:1;min-width:0;flex-direction:column;align-items:flex-start;padding:10px 0 10px 18px;gap:5px}
 .address small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:400}
-#options.download .copy{width:56px;flex:none;border-left:1px solid #ffffff50}
-#options.download button:active{background:#ffffff20}
+#options .download .copy{width:56px;flex:none;border-left:1px solid #ffffff50}
+#options .download button:active{background:#ffffff20}
 #plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
 #plans button{display:grid;gap:6px;min-height:130px;text-align:left;background:var(--card);border:1px solid var(--rim);border-radius:22px;color:inherit;padding:15px;font:inherit}
 #plans button[aria-pressed=true]{background:linear-gradient(145deg,var(--chip),var(--card));border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
@@ -196,6 +196,8 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #paid-icon{margin:22px auto;display:grid;place-items:center;width:78px;height:78px;color:var(--good);border:3px solid;border-radius:50%;font-size:42px}
 @media(prefers-reduced-motion:no-preference){#paid-icon{animation:checkin .46s ease-out}}
 @keyframes checkin{from{transform:scale(.6);opacity:0}70%{transform:scale(1.09)}}
+#options .download{width:100%;margin:0 0 8px;flex:none}
+#incy-import{flex:none}
 </style>
 </head>
 <body>
@@ -239,7 +241,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 <section class="view" id="v-key">
   <div class="card">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg></div>
-    <h2>Подписка HAPP</h2>
+    <h2>Подписка HAPP / Incy</h2>
     <p id="subscription-intro">Две ссылки на одну подписку. Не передавайте их другим людям.</p>
   </div>
   <p class="subscription-label" id="primary-label">Основной ключ</p>
@@ -253,6 +255,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>
   </button>
   <button class="btn" id="import" onclick="addHapp()" disabled>Добавить в HAPP</button>
+  <button class="btn ghost" id="incy-import" onclick="copyIncy()" disabled>Скопировать для Incy</button>
   <button class="inline" id="happ-recovery" type="button" onclick="showBackup(()=>go('key'))" hidden>Ошибка?</button>
   <div class="tile-row">
     <button class="btn ghost" onclick="go('setup')">Настройка</button>
@@ -279,7 +282,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <p><b>4. Всё ещё не работает?</b> Сообщите в <a class="contact">поддержку</a> оператора, тип сети, страну и номер сервера, версию HAPP или Evermore VPN, время сбоя и результат после авиарежима. Не присылайте личную ссылку, ключ или QR-код.</p>
     <p><b>HAPP на Windows.</b> Если при включённом TUN появляется предупреждение о TCP- и ICMP-пинге, этот тест сейчас недоступен. Проверьте, открывается ли сайт. Время последнего обновления видно под названием подписки. Для обновления нажмите круглые стрелки рядом с Evermore VPN.</p>
   </details>
-  <details class="faq"><summary>Где взять подписку?</summary><p>В третьей вкладке нажмите «Добавить в HAPP» или скопируйте ссылку. Её также выдаёт команда /happ. В Evermore VPN для Android нажмите «Вставить из буфера» и используйте ссылку из /key. Версии 1.19 и старше сначала удалите: новая поверх них не ставится. После переустановки освободите старое место через /devices.</p></details>
+  <details class="faq"><summary>Где взять подписку?</summary><p>В разделе «Подписка HAPP / Incy» нажмите «Добавить в HAPP» или «Скопировать для Incy». В Incy добавьте подписку из буфера обмена. Ссылку также выдаёт команда /happ. В Evermore VPN для Android нажмите «Вставить из буфера» и используйте ссылку из /key. Версии 1.19 и старше сначала удалите: новая поверх них не ставится. После переустановки освободите старое место через /devices.</p></details>
   <details class="faq"><summary>Как продлить подписку?</summary><p>Нажмите «Продлить подписку» на главной и выберите срок. Когда оплата доступна, перейдите напрямую в ЮKassa. При оплате через ЮKassa выберите доступный способ на странице оплаты. Бот проверит результат автоматически. Автоматических списаний нет. При ручном переводе нажмите «Я оплатил». Если бот выдал временный доступ и 12 часов прошли, заявка остаётся в очереди. Повторно платить не нужно.</p></details>
   <!-- При изменении тарифов, устройств, пробного периода, оплаты, бонусов или обработки данных обновите условия и дату. -->
   <details class="faq"><summary>Как оплатить с баланса?</summary><p>Если для вашего аккаунта доступен баланс, при выборе срока вы увидите остаток и стоимость. Нажатие «С баланса» сразу оплачивает выбранный срок. Промокоды с этим способом оплаты не совмещаются. Если связь оборвалась, проверьте остаток и срок перед новой оплатой.</p></details>
@@ -629,6 +632,8 @@ function renderSubscriptionLinks(primary,backup,unified='') {
   $('preview').textContent=shortSubscriptionPreview(primary);
   $('backup-preview').textContent=shortSubscriptionPreview(backup);
   $('import').disabled=$('happ-copy').disabled=!subscriptionParts(primary);
+  const incy=$('incy-import');
+  if(incy)incy.disabled=!subscriptionParts(primary);
   $('happ-backup-copy').disabled=!subscriptionParts(backup);
   if (!primary) $('happ-help').textContent = subscriptionExpired(D)?(D.e>0?EXPIRED_SUBSCRIPTION:INACTIVE_SUBSCRIPTION):'Личная ссылка недоступна. Заново откройте приложение из бота через /start или запросите /happ.';
 }
@@ -1014,6 +1019,7 @@ function detect(){
 }
 function screenStep(n,title,desc,actions,extras=[],icon='dl'){
   $('v-setup').scrollTop=0;
+  $('s-next').style.order='';
   $('options').className='';
   $('restart').hidden=n===0;
   $('s-title').textContent=title;
@@ -1046,10 +1052,45 @@ function otherDevice(){
   $('options').className='systems';
   for(const button of $('options').children) button.className='btn ghost';
 }
+const incyStore={
+  Android:'https://play.google.com/store/apps/details?id=llc.itdev.incy',
+  iOS:'https://apps.apple.com/ru/app/incy/id6756943388',
+  Windows:'https://github.com/INCY-DEV/incy-platforms/releases/download/latest/incy-windows-setup.exe',
+  'Другие':'https://github.com/INCY-DEV/incy-platforms#downloads'
+};
+async function copyIncy(){
+  if(subscriptionExpired(D))return expireVisibleSubscription();
+  await readySubscription;
+  if(subscriptionExpired(D))return expireVisibleSubscription();
+  const url=unifiedSubscription||subscription;
+  if(!validHappLink(url))return toast('Запросите ссылку через /happ');
+  return writeValue(url,'В Incy добавьте подписку из буфера обмена');
+}
+function incyKey(remote){
+  screenStep(2,'Добавьте подписку в Incy',(remote?'Передайте ссылку только на своё устройство. ':'')+'Скопируйте ссылку. Откройте Incy и добавьте подписку из буфера обмена. Затем выберите сервер и подключитесь.',[
+    ['Скопировать для Incy',copyIncy],['Готово',()=>go('home')],['Поддержка',support]],[],'key');
+}
+function incyInstall(os,remote){
+  screenStep(1,'Incy · '+os,'Откройте магазин или скопируйте адрес установки. После установки вернитесь сюда.',[null,['Дальше',()=>incyKey(remote)]]);
+  downloadRow('Incy · '+(os==='Android'?'Google Play':'App Store'),'Incy',incyStore[os]);
+}
 function choose(os,remote){
+  if(remote&&os!=='Android')return install(os,true,false);
+  if(os==='Windows'||os==='Другие'){
+    const win=os==='Windows';
+    screenStep(1,win?'Приложение для Windows':'Приложения для компьютера и ТВ',win?'Выберите установщик x64. Для ARM64 откройте дополнительные варианты ниже.':'На странице Incy выберите macOS, Linux, Android TV или Apple TV.',[
+      null,['Ключ HAPP',()=>remote?remoteInstall(os,false,'HAPP',stores[os][1]):connect(false)],['Ключ Incy',()=>incyKey(remote)]],
+      win?[['HAPP · ARM64',()=>openExternal(stores.Windows[1].replace('x64','arm64'))],['Incy · ARM64',()=>openExternal(incyStore.Windows.replace('-setup','-arm64-setup'))]]:[]);
+    downloadRow(win?'HAPP · Windows x64':'Сайт HAPP','HAPP',stores[os][1]);
+    downloadRow(win?'Incy · Windows x64':'Incy · Все платформы','Incy',incyStore[os]);
+    return;
+  }
+  if(os==='iOS')return screenStep(1,'Приложение для iOS','Одна подписка для обоих приложений.',[
+    ['HAPP',()=>install(os,remote,false)],['Incy',()=>incyInstall(os,remote)]]);
   if(os!=='Android') return install(os,remote,false);
-  screenStep(1,'Приложение для Android','HAPP работает с подпиской. В Evermore VPN вставьте ссылку из /key. Каждое приложение занимает отдельное место.',[
-    ['HAPP',()=>install(os,remote,false)],['Evermore VPN',()=>install(os,remote,true)]]);
+  screenStep(1,'Приложение для Android','HAPP и Incy используют одну подписку. В Evermore VPN вставьте ссылку из /key. Каждое приложение занимает отдельное место.',[
+    ['HAPP',()=>install(os,remote,false)],['Evermore VPN',()=>install(os,remote,true)],['Incy',()=>incyInstall(os,remote)]]);
+  $('s-next').style.order='1';
 }
 function remoteInstall(os,native,name,url){
   const label=native?'Evermore VPN · APK':{
@@ -1067,7 +1108,19 @@ function remoteInstall(os,native,name,url){
     ['Уже установлено',keyStep],['Назад',otherDevice]]);
   screenStep(1,os==='Другие'?'Установка HAPP':name+' · '+os,'Откройте ссылку или скопируйте её кнопкой справа. После установки нажмите «Дальше».',[
     null,['Дальше',keyStep]]);
-  const row=$('options'), link=document.createElement('button'), copy=document.createElement('button');
+  downloadRow(label,name,url);
+  if(!native&&os!=='Android'){
+    $('s-title').textContent='HAPP / Incy · '+os;
+    $('s-sub').textContent='Откройте или скопируйте адрес установки. Выберите ключ после установки.';
+    downloadRow(os==='Windows'?'Incy · Windows x64':os==='iOS'?'Incy · App Store':'Incy · Все платформы','Incy',incyStore[os]);
+    $('s-next').textContent='Ключ HAPP';
+    $('s-third').style.display='';
+    $('s-third').textContent='Ключ Incy';
+    $('s-third').onclick=()=>incyKey(true);
+  }
+}
+function downloadRow(label,name,url){
+  const row=document.createElement('div'), link=document.createElement('button'), copy=document.createElement('button');
   row.className='btn download';
   link.className='address';
   link.textContent=label;
@@ -1080,6 +1133,7 @@ function remoteInstall(os,native,name,url){
   copy.append($('happ-copy').querySelector('svg').cloneNode(true));
   copy.onclick=()=>writeValue(url,'Ссылка на установку скопирована');
   row.append(link,copy);
+  $('options').append(row);
 }
 function install(os,remote,native){
   const [store,url]=stores[os], name=native?'Evermore VPN':'HAPP';
