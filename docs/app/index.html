@@ -150,7 +150,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #device-ticks{display:flex;justify-content:space-between}
 #device-ticks button{width:44px;height:36px;border:0;background:none;color:var(--dim);font-size:16px}
 #device-ticks [aria-pressed=true]{color:var(--blue);font-weight:bold}
-#device-buy:disabled{opacity:.55;cursor:default}
+#device-wallet:disabled,#device-buy:disabled{opacity:.55;cursor:default}
 #device-sheet .btn{font-size:16px;padding:17px 9px}
 @media(max-width:355px){.info{margin-inline:-6px}#device-open{padding:10px 7px}.info b{font-size:16px}}
 .view>*:not(.stage){flex-shrink:0}
@@ -382,7 +382,9 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <input id="device-range" aria-label="Количество устройств" type="range" min="3" max="6" step="1" value="3">
   <div id="device-ticks"></div>
   <p>Включены телефон (Android или iOS), телевизор и ПК. Повтор категории — 9 ₽ за 30 дней. Основная подписка оплачивается отдельно.</p>
-  <p id="device-note"></p>
+  <p id="device-note" role="status"></p>
+  <p id="device-funds" hidden></p>
+  <button class="btn" id="device-wallet" hidden disabled>Оплатить с баланса</button>
   <button class="btn" id="device-buy" disabled>Выберите количество</button>
   <button class="btn ghost" id="device-manage">Управлять в Telegram</button>
 </dialog>
@@ -455,27 +457,49 @@ function botAction(action){
 }
 const sheet=$('device-sheet'),slider=$('device-range'),buy=$('device-buy');
 let devicePayment='',deviceNonce='',deviceBusy=false,deviceTarget=0;
+const fromWallet=$('device-wallet'),funds=$('device-funds');
+let deviceQuote=null,deviceUnconfirmed=false;
+function walletAvailable(c){
+  return c?.wallet_device_ready===true&&c.wallet_ready===true&&c.device_price===9&&
+    Number.isSafeInteger(c.balance_minor)&&Number.isSafeInteger(c.wallet_revision)&&c.wallet_revision>=0;
+}
+function deviceSummary(c){
+  const dates=Array.isArray(c.device_ends)?c.device_ends.filter(Number.isSafeInteger).map(t=>new Date(t*1000).toLocaleDateString('ru-RU')):[];
+  $('device-current').textContent='Подключено '+Math.min(c.device_limit,c.device_used)+' из '+c.device_limit+
+    (dates.length?' · Сроки доп. мест до '+dates.join(', '):'');
+  $('device-count').textContent=deviceText(c.device_limit);
+}
 function deviceUpdate(){
   if(!deviceBusy){devicePayment='';}
   const n=Number(slider.value), current=deviceLimit(), delta=n-current;
   slider.style.setProperty('--pct',(n-3)*100/3+'%');
   slider.setAttribute('aria-valuetext',deviceText(n));
   $('device-selected').textContent=deviceText(n);
-  $('device-price').textContent=n===3?'Включено':'+'+(n-3)*deviceAddonPrice()+' ₽ / 30 дн.';
+  $('device-price').textContent=delta>0?'+'+delta*deviceAddonPrice()+' ₽ / 30 дн.':n===3?'Включено':'Уже оплачено';
   for(const tick of $('device-ticks').children) tick.setAttribute('aria-pressed',String(+tick.textContent===n));
-  buy.disabled=delta<=0 || !D.b || !D.devices?.sales || D.e<=Date.now()/1000;
+  const ready=walletAvailable(deviceQuote),cost=delta*deviceAddonPrice();
+  fromWallet.hidden=funds.hidden=!ready;
+  fromWallet.disabled=!ready||deviceBusy||deviceUnconfirmed||!!devicePayment||delta<=0||deviceQuote.balance_minor<cost*100||D.e<=Date.now()/1000;
+  buy.className=ready?'btn ghost':'btn';
+  if(ready){
+    funds.textContent='Баланс '+walletRub(deviceQuote.balance_minor)+(delta>0&&cost*100>deviceQuote.balance_minor?' · не хватает '+walletRub(cost*100-deviceQuote.balance_minor):'');
+    fromWallet.textContent=delta>0?'С баланса · '+cost+' ₽':'С баланса';
+  }
+  buy.disabled=!deviceQuote||deviceBusy||deviceUnconfirmed||delta<=0 || !D.b || !D.devices?.sales || D.e<=Date.now()/1000;
   buy.textContent=delta<0?'Уже оплачено':delta===0?'Текущий лимит':!D.devices?'Обновите данные через /start':!D.devices.sales?'Оплата пока выключена':D.e<=Date.now()/1000?'Продлите подписку':'Добавить за '+delta*deviceAddonPrice()+' ₽';
+  if(ready&&delta>0&&D.devices?.sales)buy.textContent='ЮKassa · '+cost+' ₽';
   $('device-note').textContent=delta<0?'Без автосписаний. Лимит уменьшится по окончании оплаченного срока. Отключить устройство можно в Telegram.':delta===0?'В Telegram можно отключить устройство.':!D.devices?'Заново откройте приложение из сообщения бота.':'Доплата за 30 дней — '+delta*deviceAddonPrice()+' ₽. Без автосписаний.';
 }
 for(let n=3;n<=6;n++){
   const tick=document.createElement('button');tick.textContent=n;
-  tick.onclick=()=>{slider.value=n;haptic();deviceUpdate()};
+  tick.onclick=()=>{if(deviceBusy||deviceUnconfirmed||!deviceQuote)return;slider.value=n;haptic();deviceUpdate()};
   $('device-ticks').append(tick);
 }
 slider.oninput=deviceUpdate;
 $('device-open').onclick=async()=>{
   if(deviceBusy)return;
   if(!sheet.showModal)return toast('Обновите приложение Telegram.');
+  deviceQuote=null;deviceUnconfirmed=false;devicePayment='';
   const current=deviceLimit();slider.value=current;
   deviceUpdate();deviceBusy=true;buy.disabled=true;slider.disabled=true;haptic();sheet.showModal();
   $('device-note').textContent='Проверяем актуальный лимит…';
@@ -483,26 +507,49 @@ $('device-open').onclick=async()=>{
   const c=await webCheckout('catalog');
   spinAccess(c);
   deviceBusy=false;slider.disabled=false;
-  if(c.status==='catalog'&&c.devices===true&&Number.isInteger(c.device_limit)&&c.device_limit>=3&&c.device_limit<=6&&validPrice(c.device_price)){
+  if(validCatalog(c)&&c.devices===true&&Number.isInteger(c.device_limit)&&c.device_limit>=3&&c.device_limit<=6&&validPrice(c.device_price)){
+    deviceQuote=c;
     liveDeviceLimit=c.device_limit;D.e=c.expires;
     D.devices={...(D.devices||{}),price:c.device_price,sales:c.ready,used:c.device_used};
     slider.value=liveDeviceLimit;
-    $('device-current').textContent='Подключено '+Math.min(liveDeviceLimit,c.device_used)+' из '+liveDeviceLimit;
+    deviceSummary(c);
     deviceUpdate();
   }else{
-    buy.disabled=true;$('device-note').textContent=c.message||'Нужна активная подписка.';
+    slider.disabled=true;buy.disabled=true;$('device-note').textContent=c.message||'Нужна активная подписка.';
   }
 };
 $('device-close').onclick=()=>sheet.close();
 sheet.onclick=e=>{if(e.target===sheet && e.clientY<sheet.getBoundingClientRect().top)sheet.close()};
 $('device-manage').onclick=()=>{sheet.close();botAction('devices')};
 
+fromWallet.onclick=async()=>{
+  if(deviceBusy||deviceUnconfirmed||fromWallet.disabled||fromWallet.hidden||!walletAvailable(deviceQuote))return;
+  const target=Number(slider.value),expected=(target-deviceLimit())*deviceQuote.device_price;
+  if(expected<=0||expected*100>deviceQuote.balance_minor)return;
+  const nonce=newNonce(),revision=deviceQuote.wallet_revision;
+  deviceBusy=true;slider.disabled=buy.disabled=fromWallet.disabled=true;
+  $('device-note').textContent='Проверяем покупку…';
+  const r=await webCheckout('wallet_device',{target,expected,nonce,revision});
+  deviceBusy=false;
+  if(r.status!=='wallet_device_paid'||!Number.isSafeInteger(r.device_limit)||r.device_limit<3||r.device_limit>6||
+     !Number.isSafeInteger(r.balance_minor)||!Number.isSafeInteger(r.wallet_revision)||!Number.isSafeInteger(r.device_used)){
+    deviceUnconfirmed=true;
+    $('device-note').textContent=(r.message||'Нет подтверждения.')+' Откройте устройства заново и проверьте лимит и баланс.';
+    return;
+  }
+  deviceQuote={...deviceQuote,...r};liveDeviceLimit=r.device_limit;
+  D.devices={...D.devices,used:r.device_used,ends:r.device_ends};
+  slider.value=r.device_limit;slider.disabled=false;
+  deviceSummary(r);deviceUpdate();spinReadAt=0;
+  $('device-note').textContent='Оплачено с баланса · '+expected+' ₽. Лимит — '+deviceText(r.device_limit)+'.';
+  haptic('medium');
+};
 buy.onclick=async()=>{
-  if(buy.disabled||deviceBusy)return;
+  if(buy.disabled||deviceBusy||deviceUnconfirmed)return;
   if(devicePayment)return openPayment(devicePayment);
   const target=Number(slider.value),expected=(target-deviceLimit())*deviceAddonPrice();
   if(!deviceNonce||deviceTarget!==target){deviceNonce=newNonce();deviceTarget=target;}
-  deviceBusy=true;buy.disabled=true;slider.disabled=true;buy.textContent='Подождите…';
+  deviceBusy=true;fromWallet.disabled=buy.disabled=true;slider.disabled=true;buy.textContent='Подождите…';
   const result=await webCheckout('device',{target,expected,nonce:deviceNonce});
   deviceBusy=false;slider.disabled=false;
   if(result.status==='payment'&&result.amount===expected&&paymentURL(result.url)){
