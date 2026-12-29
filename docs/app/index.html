@@ -209,6 +209,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 @keyframes checkin{from{transform:scale(.6);opacity:0}70%{transform:scale(1.09)}}
 #options .download{width:100%;margin:0 0 8px;flex:none}
 #incy-import{flex:none}
+#spin-gate[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -339,12 +340,12 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <p id="ref-faq">Друг должен впервые запустить бота по вашей ссылке и нажать «Старт». Если он уже запускал бота, принять приглашение или сменить пригласившего нельзя. Каждый может приглашать новых друзей. Бонус начисляется один раз за каждого оплатившего друга. Пробный доступ, пополнение, дополнительные места и оплата только бонусами не учитываются.</p>
   </details>
 </section>
-<section class="view" id="v-spin" style="padding:0 0 calc(92px + env(safe-area-inset-bottom))"><iframe title="Evermore Spin" id="spin-frame" referrerpolicy="no-referrer" style="width:100%;height:100%;border:0"></iframe></section>
+<section class="view" id="v-spin" style="position:relative;padding:0 0 calc(92px + env(safe-area-inset-bottom))"><iframe title="Evermore Spin" id="spin-frame" inert referrerpolicy="no-referrer" style="width:100%;height:100%;border:0"></iframe><button class="pill" id="spin-gate" style="position:absolute;top:44%;align-self:center;z-index:1" disabled>Проверяем доступ…</button></section>
 <nav>
   <button class="on" data-v="home" aria-label="Главная"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg></button>
   <button data-v="setup" aria-label="Установка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   <button data-v="key" aria-label="Подписка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.4a7 7 0 0111.6 0"/></svg></button>
-  <button id="spin-tab" data-v="spin" hidden aria-label="Spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="9"/><circle cx="12" cy="13" r="2"/><path d="M10 1h4l-2 5zM12 6v5m0 4v7M4.2 8.5l6.1 3.5m3.4 2 6.1 3.5m0-9-6.1 3.5m-3.4 2-6.1 3.5"/></svg></button>
+  <button id="spin-tab" data-v="spin" aria-label="Spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="9"/><circle cx="12" cy="13" r="2"/><path d="M10 1h4l-2 5zM12 6v5m0 4v7M4.2 8.5l6.1 3.5m3.4 2 6.1 3.5m0-9-6.1 3.5m-3.4 2-6.1 3.5"/></svg></button>
   <button data-v="refs" aria-label="Рефералы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C12 3 6 1 6 5q0 3 6 3c0-5 6-7 6-3q0 3-6 3"/></svg></button>
   <button data-v="help" aria-label="Поддержка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg></button>
 </nav>
@@ -480,6 +481,7 @@ $('device-open').onclick=async()=>{
   $('device-note').textContent='Проверяем актуальный лимит…';
   ++catalogEpoch;
   const c=await webCheckout('catalog');
+  spinAccess(c);
   deviceBusy=false;slider.disabled=false;
   if(c.status==='catalog'&&c.devices===true&&Number.isInteger(c.device_limit)&&c.device_limit>=3&&c.device_limit<=6&&validPrice(c.device_price)){
     liveDeviceLimit=c.device_limit;D.e=c.expires;
@@ -698,8 +700,7 @@ function go(v) {
   if (v === 'setup') startSetup();
   if(v==='spin'){
     const f=$('spin-frame');
-    if(!f.hasAttribute('src'))f.src='./spin.html';
-    else f.contentWindow.run?.();
+    if(spinAllowed&&Date.now()-spinReadAt>3000)f.contentWindow?.run?.();
   }
   haptic();
 }
@@ -744,7 +745,20 @@ function paymentURL(raw){
   }catch(e){return ''}
 }
 function newNonce(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
+let spinAllowed=false,spinReadAt=0;
+function canUseSpin(){return spinAllowed}
+function spinAccess(c){
+  spinAllowed=validCatalog(c)&&c.spin_ready===true&&c.wallet_ready===true&&Number.isSafeInteger(c.balance_minor)&&Number.isSafeInteger(c.wallet_revision);
+  const gate=$('spin-gate'),frame=$('spin-frame');
+  gate.hidden=spinAllowed;
+  gate.disabled=false;
+  gate.textContent='Spin недоступен · Обновить';
+  frame.inert=!spinAllowed;
+  frame.style.pointerEvents=spinAllowed?'':'none';
+  try{frame.contentWindow?.render?.()}catch{}
+}
 async function webCheckout(action,payload={}){
+  if((action==='wallet_spin'||action==='wallet_topup')&&!spinAllowed)return {status:'error',message:'Обновите доступ к Spin.'};
   let ctl=null,timer;
   const catalogAction=action==='catalog';
   const unavailable={status:'error',message:catalogAction?'Не удалось загрузить тарифы. Проверьте соединение и повторите.':'Не удалось получить ответ. Повторите попытку здесь: уже созданный счёт не задублируется.'};
@@ -761,6 +775,7 @@ async function webCheckout(action,payload={}){
           redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({action,initData:tg.initData,...payload}),...(ctl?{signal:ctl.signal}:{})});
         const result=await res.json();
+        if(action==='wallet_view'&&result?.status==='wallet')spinReadAt=Date.now();
         if(!result||typeof result.status!=='string')return unavailable;
         return result;
       }catch(e){return unavailable}
@@ -783,8 +798,7 @@ function validCatalog(result){
 }
 function applyCatalogState(result){
   if(result.ref20)updateRefOffer(result.ref20);
-  const spinTab=$('spin-tab');
-  if(spinTab)spinTab.hidden=result.spin_ready!==true;
+  spinAccess(result);
   D.p=result.plans[0];D.e=result.expires;
   if(result.devices===true&&Number.isInteger(result.device_limit)&&result.device_limit>=3&&result.device_limit<=6&&validPrice(result.device_price)){
     liveDeviceLimit=result.device_limit;
@@ -803,10 +817,11 @@ async function refreshHomeState(){
       applyCatalogState(result);
       control.textContent=D.e>Date.now()/1000&&!D.sub?'Статус обновлён · ключ через /start':'Статус обновлён';
     }else{
+      spinAccess(null);
       // The URL contains an old snapshot, not an authoritative live status.
       control.textContent='Нет свежих данных · повторить';
     }
-  }catch(e){if(generation===catalogEpoch)control.textContent='Нет свежих данных · повторить'}
+  }catch(e){if(generation===catalogEpoch)spinAccess(null);if(generation===catalogEpoch)control.textContent='Нет свежих данных · повторить'}
   finally{
     homeRefreshBusy=false;control.disabled=false;
 
@@ -825,7 +840,7 @@ async function loadCatalog(generation){
     if(validCatalog(result)){
       catalog=result;rates=result.plans.slice();applyCatalogState(result);
       $('refresh-status').textContent=D.e>Date.now()/1000&&!D.sub?'Статус обновлён · ключ через /start':'Статус обновлён';
-    }else{webError=typeof result.message==='string'&&result.message?result.message:'Не удалось загрузить актуальные тарифы. Повторите проверку.';$('refresh-status').textContent='Нет свежих данных · повторить'}
+    }else{spinAccess(null);webError=typeof result.message==='string'&&result.message?result.message:'Не удалось загрузить актуальные тарифы. Повторите проверку.';$('refresh-status').textContent='Нет свежих данных · повторить'}
   }catch(e){
     if(generation===checkoutGeneration){webError='Не удалось загрузить актуальные тарифы. Повторите проверку.';$('refresh-status').textContent='Нет свежих данных · повторить'}
   }finally{
@@ -1215,6 +1230,8 @@ function confetti() {
 render();
 showReceipt();
 $('refresh-status').onclick=refreshHomeState;
+$('spin-gate').onclick=()=>{refreshHomeState();$('spin-frame').contentWindow?.run?.()};
+$('spin-frame').src='./spin.html';
 refreshHomeState();
 function avatarStream() {
   const home = $('v-home'), orb = $('orb');
