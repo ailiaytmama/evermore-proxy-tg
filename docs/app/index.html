@@ -172,6 +172,12 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 #happ-recovery{align-self:center;font-size:13px;margin:0 auto 6px;padding:8px 12px}
 #happ-recovery[hidden]{display:none}
 #terms b{color:var(--blue)}
+#options .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#options.client-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;border:1px solid var(--rim);border-radius:24px;background:var(--card);box-shadow:var(--shadow);overflow:hidden}
+.client-pair button{display:grid;gap:5px;justify-items:center;padding:17px 6px;min-height:76px;border:0;background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.client-pair button+button{border-left:1px solid var(--rim)}
+.client-pair button:active{background:#7375ff20}
+.client-pair small{color:var(--blue);font-size:13px;font-weight:500}
 #options.systems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #options.systems button{margin:0;padding:17px 6px;border-radius:20px}
 #options .download{display:flex;flex-direction:row;gap:0;padding:0;overflow:hidden}
@@ -303,7 +309,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
     <p><b>Ручная проверка</b><br>После нажатия «Я оплатил» для основной подписки бот может открыть доступ на срок до 12 часов. При отказе временный доступ снимается, оплаченные дни сохраняются. Повторная заявка до успешной оплаты новых часов не даёт. При подтверждении время ожидания до 12 часов идёт в подарок, оплаченный срок начисляется полностью. Дополнительные устройства и реферальные бонусы доступны только после подтверждения.</p>
     <p><b>Заказ и продление</b><br>Подписка на неделю действует 7 дней, на месяц — 30 дней. Ранее оплаченные сроки сохраняются. Перед оплатой проверьте срок и итоговую сумму в рублях в приложении. Оплачивая заказ, вы принимаете его условия. Для проверки оплаты через ЮKassa передаются номер заказа, описание услуги и сумма. После подтверждения оплаты бот активирует выбранный доступ. Продление оформляется вручную. Обновление профиля в HAPP не продлевает подписку и не требует оплаты. Новые цены не меняют уже оплаченный заказ.</p>
     <p><b>Устройства</b><br>Для личного использования включены один телефон (Android или iOS), один телевизор и один компьютер. Дополнительное место для повторной категории стоит 9 ₽ за 30 дней. Всего доступно до шести устройств. Покупка места не продлевает основной доступ. Каждая установка Evermore Android и HAPP учитывается отдельно. Управление устройствами — /devices.</p>
-    <p><b>Бонусы</b><br>Если новый пользователь впервые запустил бота по приглашению, после первой оплаты основной подписки оба получают по 7 дней один раз. Пробный доступ, дополнительные места и продления не учитываются. За подтверждённую ошибку поддержка определяет размер бонуса в пределах 30 дней.</p>
+    <p id="ref-terms"><b>Бонусы</b><br>Если новый пользователь впервые запустил бота по приглашению, после первой оплаты основной подписки оба получают по 20 ₽ на баланс один раз. Пробный доступ, пополнение, дополнительные места и оплата только бонусами не учитываются. За подтверждённую ошибку поддержка определяет размер бонуса в пределах 30 дней.</p>
     <p><b>Правила использования</b><br>Храните ссылку и ключ в секрете. Передача доступа другим людям, перепродажа, спам, атаки и несанкционированное сканирование запрещены. При нарушении правил или превышении лимита мы можем ограничить доступ. Если вы считаете блокировку ошибочной, обратитесь в <a class="contact">поддержку</a>.</p>
     <p><b>Качество связи</b><br>На скорость и задержку влияют сеть, провайдер и устройство. При обслуживании серверов возможны перерывы. Мы не гарантируем конкретный пинг или доступность сторонних сайтов.</p>
     <p><b>Отказ и возврат</b><br>Вы можете в любое время отказаться от услуги через <a class="contact">поддержку</a>. Укажите дату и номер заказа. При расчёте возврата учитываются оказанные услуги и документально подтверждённые расходы в пределах применимого закона. Эти условия не ограничивают законные права потребителя.</p>
@@ -316,13 +322,13 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
 <section class="view" id="v-refs">
   <h1>Рефералы</h1>
   <div class="ref-hero">
-    <strong>+7 дней каждому</strong>
-    <p>Пригласите нового пользователя. После его первой оплаты вы оба получите неделю VPN в подарок.</p>
+    <strong id="ref-offer">+20 ₽ каждому</strong>
+    <p id="ref-rule">Когда приглашённый друг впервые оплатит подписку реальными деньгами, вы оба получите по 20 ₽ на баланс.</p>
   </div>
   <div id="ref-stats" class="ref-stats" hidden>
     <div><b id="ref-total"></b><span>Приглашено</span></div>
     <div><b id="ref-paid"></b><span>Оплатили</span></div>
-    <div><b id="ref-days"></b><span>Дней вам</span></div>
+    <div><b id="ref-days"></b><span id="ref-unit">Начислено вам</span></div>
   </div>
   <input id="ref-link" aria-label="Ваша ссылка для друзей" readonly hidden>
   <button class="btn" id="ref-share" hidden>Пригласить друга</button>
@@ -330,7 +336,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <p class="ref-note" id="ref-status">Откройте бота и отправьте /refs, чтобы получить персональную ссылку.</p>
   <button class="btn ghost" id="ref-refresh" hidden>Обновить через бота</button>
   <details class="faq"><summary>Как получить бонус?</summary>
-    <p>Друг должен впервые запустить бота по вашей ссылке и нажать «Старт». Если он уже запускал бота, принять приглашение или сменить пригласившего нельзя. Каждый может приглашать новых друзей. Бонус начисляется один раз за каждого оплатившего друга. Пробный доступ и продления не учитываются.</p>
+    <p id="ref-faq">Друг должен впервые запустить бота по вашей ссылке и нажать «Старт». Если он уже запускал бота, принять приглашение или сменить пригласившего нельзя. Каждый может приглашать новых друзей. Бонус начисляется один раз за каждого оплатившего друга. Пробный доступ, пополнение, дополнительные места и оплата только бонусами не учитываются.</p>
   </details>
 </section>
 <section class="view" id="v-spin" style="padding:0 0 calc(92px + env(safe-area-inset-bottom))"><iframe title="Evermore Spin" id="spin-frame" referrerpolicy="no-referrer" style="width:100%;height:100%;border:0"></iframe></section>
@@ -338,7 +344,7 @@ nav [data-v=refs] small{font-size:clamp(9px,2.4vw,11px);font-weight:600}
   <button class="on" data-v="home" aria-label="Главная"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg></button>
   <button data-v="setup" aria-label="Установка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   <button data-v="key" aria-label="Подписка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.2 18.4a7 7 0 0111.6 0"/></svg></button>
-  <button id="spin-tab" data-v="spin" hidden aria-label="Evermore Spin" style="font-weight:700">Spin</button>
+  <button id="spin-tab" data-v="spin" hidden aria-label="Spin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="9"/><circle cx="12" cy="13" r="2"/><path d="M10 1h4l-2 5zM12 6v5m0 4v7M4.2 8.5l6.1 3.5m3.4 2 6.1 3.5m0-9-6.1 3.5m-3.4 2-6.1 3.5"/></svg></button>
   <button data-v="refs" aria-label="Рефералы"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C12 3 6 1 6 5q0 3 6 3c0-5 6-7 6-3q0 3-6 3"/></svg></button>
   <button data-v="help" aria-label="Поддержка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="14" width="5" height="6" rx="2"/><rect x="17" y="14" width="5" height="6" rx="2"/></svg></button>
 </nav>
@@ -523,6 +529,12 @@ function render() {
 
 }
 
+function updateRefOffer(stat){
+  if(!stat||!['paid','total','rubles'].every(k=>Number.isSafeInteger(stat[k])&&stat[k]>=0))return;
+  $('ref-total').textContent=stat.total;
+  $('ref-paid').textContent=stat.paid;
+  $('ref-days').textContent='+'+stat.rubles+' ₽';
+}
 function renderRefs() {
   const ref = D.ref, bot = D.b;
   if (!/^[a-zA-Z0-9_]{5,32}$/.test(bot || '')) return;
@@ -537,7 +549,7 @@ function renderRefs() {
   const link = base+'ref_'+ref.token;
   $('ref-total').textContent = ref.total;
   $('ref-paid').textContent = ref.paid;
-  $('ref-days').textContent = '+'+(ref.paid*7);
+  $('ref-days').textContent = '—';
   const field = $('ref-link');
   field.value = link;
   field.onclick = () => field.select();
@@ -546,7 +558,7 @@ function renderRefs() {
     'Статистика на момент выдачи ссылки на приложение. Для обновления откройте его из нового сообщения бота.';
   $('ref-share').onclick = () => {
     haptic();
-    const text = 'Впервые в Evermore VPN? Запусти бота по этой ссылке. После твоей первой оплаты мы оба получим по 7 дней бесплатно!';
+    const text = 'Запусти Evermore VPN впервые по моей ссылке. После первой оплаты подписки реальными деньгами мы оба получим по 20 ₽ на баланс!';
     launch('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));
   };
   $('ref-copy').onclick = async () => {
@@ -560,6 +572,7 @@ function renderRefs() {
   };
 }
 renderRefs();
+updateRefOffer(D.ref);
 const HAPP_ORIGINS = ['https://83.141.64.134:9443','https://147.45.40.57'];
 function subscriptionParts(value) {
   if (typeof value !== 'string') return null;
@@ -769,6 +782,7 @@ function validCatalog(result){
     &&Number.isSafeInteger(result.expires)&&result.expires>=0&&typeof result.ready==='boolean';
 }
 function applyCatalogState(result){
+  if(result.ref20)updateRefOffer(result.ref20);
   const spinTab=$('spin-tab');
   if(spinTab)spinTab.hidden=result.spin_ready!==true;
   D.p=result.plans[0];D.e=result.expires;
@@ -1028,6 +1042,7 @@ function detect(){
 function screenStep(n,title,desc,actions,extras=[],icon='dl'){
   $('v-setup').scrollTop=0;
   $('s-actions')?.classList.remove('android-apps');
+  $('s-next').className='btn ghost';
   $('options').className='';
   $('restart').hidden=n===0;
   $('s-title').textContent=title;
@@ -1082,19 +1097,41 @@ function incyInstall(os,remote){
   screenStep(1,'Incy · '+os,'Откройте магазин или скопируйте адрес установки. После установки вернитесь сюда.',[null,['Дальше',()=>incyKey(remote)]]);
   downloadRow('Incy · '+(os==='Android'?'Google Play':'App Store'),'Incy',incyStore[os]);
 }
+function sharedInstall(os,remote){
+  function keyStep(){
+    screenStep(2,'Подписка HAPP / Incy',(remote?'Передайте ссылку только на своё устройство. ':'')+'В HAPP или Incy добавьте подписку из буфера обмена. Выберите сервер и подключитесь.',[
+      ['Скопировать ссылку',copySubscription],['Готово',()=>go('home')],['Ошибка?',()=>showBackup(keyStep,true,false),'danger']],[],'key');
+    const preview=document.createElement('span');
+    preview.className='pill';
+    preview.textContent=shortSubscriptionPreview(subscription);
+    $('options').append(preview);
+    readySubscription.then(()=>{preview.textContent=shortSubscriptionPreview(subscription)});
+  }
+  screenStep(1,'Приложение для '+os,'Выберите приложение. После установки вернитесь сюда и нажмите «Дальше».',[
+    null,['Дальше',keyStep]]);
+  $('s-next').className='btn';
+  const pair=$('options');
+  pair.className='client-pair';
+  for(const [name,url] of [['HAPP',stores[os][1]],['Incy',incyStore[os]]]){
+    const button=document.createElement('button'),caption=document.createElement('small');
+    button.textContent=name;
+    caption.textContent='Скачать';
+    button.append(caption);
+    button.setAttribute('aria-label','Скачать '+name+' для '+os);
+    button.onclick=()=>openExternal(url);
+    pair.append(button);
+  }
+}
 function choose(os,remote){
+  if(os==='Windows'||os==='iOS')return sharedInstall(os,remote);
   if(remote&&os!=='Android')return install(os,true,false);
-  if(os==='Windows'||os==='Другие'){
-    const win=os==='Windows';
-    screenStep(1,win?'Приложение для Windows':'Приложения для компьютера и ТВ',win?'Выберите установщик x64. Для ARM64 откройте дополнительные варианты ниже.':'На странице Incy выберите macOS, Linux, Android TV или Apple TV.',[
-      null,['Ключ HAPP',()=>remote?remoteInstall(os,false,'HAPP',stores[os][1]):connect(false)],['Ключ Incy',()=>incyKey(remote)]],
-      win?[['HAPP · ARM64',()=>openExternal(stores.Windows[1].replace('x64','arm64'))],['Incy · ARM64',()=>openExternal(incyStore.Windows.replace('-setup','-arm64-setup'))]]:[]);
-    downloadRow(win?'HAPP · Windows x64':'Сайт HAPP','HAPP',stores[os][1]);
-    downloadRow(win?'Incy · Windows x64':'Incy · Все платформы','Incy',incyStore[os]);
+  if(os==='Другие'){
+    screenStep(1,'Приложения для компьютера и ТВ','На странице Incy выберите macOS, Linux, Android TV или Apple TV.',[
+      null,['Ключ HAPP',()=>connect(false)],['Ключ Incy',()=>incyKey(false)]]);
+    downloadRow('Сайт HAPP','HAPP',stores[os][1]);
+    downloadRow('Incy · Все платформы','Incy',incyStore[os]);
     return;
   }
-  if(os==='iOS')return screenStep(1,'Приложение для iOS','Одна подписка для обоих приложений.',[
-    ['HAPP',()=>install(os,remote,false)],['Incy',()=>incyInstall(os,remote)]]);
   if(os!=='Android') return install(os,remote,false);
   screenStep(1,'Приложение для Android','HAPP и Incy используют одну подписку. В Evermore VPN вставьте ссылку из /key. Каждое приложение занимает отдельное место.',[
     ['HAPP',()=>install(os,remote,false)],['Evermore VPN',()=>install(os,remote,true)],['Incy',()=>incyInstall(os,remote)]]);
