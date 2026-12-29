@@ -1100,7 +1100,8 @@ function incyInstall(os,remote){
 function sharedInstall(os,remote){
   function keyStep(){
     screenStep(2,'Подписка HAPP / Incy',(remote?'Передайте ссылку только на своё устройство. ':'')+'В HAPP или Incy добавьте подписку из буфера обмена. Выберите сервер и подключитесь.',[
-      ['Скопировать ссылку',copySubscription],['Готово',()=>go('home')],['Ошибка?',()=>showBackup(keyStep,true,false),'danger']],[],'key');
+      ['Скопировать ссылку',copySubscription],['Готово',()=>go('home')],unifiedSubscription?['Поддержка',support]:['Ошибка?',()=>showBackup(keyStep,true,false),'danger']],
+      unifiedSubscription?[['Ошибка?',()=>showBackup(keyStep,true,false)]]:[],'key');
     const preview=document.createElement('span');
     preview.className='pill';
     preview.textContent=shortSubscriptionPreview(subscription);
