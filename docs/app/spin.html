@@ -81,7 +81,7 @@ input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 const $=id=>document.getElementById(id);
 const odds={normal:[[1,420],[3,320],[5,170],[7,70],[14,18],[30,2]]};
 const prices={normal:5,week:19,month:49};
-const names={refund:'Возврат',deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Прокрутка'};
+const names={device:'Доп. устройства',refund:'Возврат',deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Прокрутка'};
 const colors={1:'#007fdc',3:'#123ed5',5:'#6d13ce',7:'#ce075e',14:'#e74800',30:'#d88600'};
 const lights={1:'#00caff',3:'#347aff',5:'#ae47ff',7:'#ff167a',14:'#ff6505',30:'#ffca12'};
 const label=n=>n+' '+(n===1?'день':n===3?'дня':'дней');
@@ -211,16 +211,17 @@ $('close').onclick=()=>sheet.close();
 $('odds').onclick=()=>dialog(names[mode],odds[mode].map(([d,w])=>'<div class="row"><b><span style="color:'+lights[d]+'">●</span> '+label(d)+'</b><b>'+(w/10).toLocaleString('ru')+'%</b></div>').join('')+'<p>Сектора перемешиваются до розыгрыша. Их размер и порядок не отражают вероятность. Каждый результат независим.</p>');
 
 const money=n=>(n/100).toLocaleString('ru-RU')+' ₽';
+function allowed(){return parent!==window&&(typeof parent.canUseSpin!=='function'||parent.canUseSpin())}
 function render(){
  $('balance').textContent=state?money(state.balance_minor):'—';
- $('roll').disabled=busy||!state||state.balance_minor<500;
+ $('roll').disabled=!allowed()||busy||!state||state.balance_minor<500;
  $('roll').textContent=busy?'Подождите…':!state?'Нет данных':state.balance_minor<500?'Недостаточно средств':'Крутить · 5 ₽';
  $('fund').textContent=!state?'Обновить':state.pending?'Проверить счёт':'＋ Пополнить';
- $('fund').disabled=$('account').disabled=busy;
+ $('fund').disabled=$('account').disabled=busy||!allowed();
  $('history').disabled=busy||!state;
 }
 async function run(spin=false){
- if(busy||spin&&(!state||state.balance_minor<500))return;
+ if(busy||spin&&(!allowed()||!state||state.balance_minor<500))return;
  busy=true;render();
  const status=$('status');
  status.classList.remove('big');status.textContent='';
@@ -254,6 +255,7 @@ $('history').onclick=()=>{
 };
 $('account').onclick=()=>parent.pay();
 async function topup(order){
+ if(!allowed()||!state)return;
  if(busy||!state)return;
  busy=true;render();sheet.close();
  try{
