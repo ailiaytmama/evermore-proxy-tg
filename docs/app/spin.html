@@ -81,7 +81,7 @@ input{width:100%;margin:12px 0 0;font-size:24px;cursor:text}a{color:#b4ccff}
 const $=id=>document.getElementById(id);
 const odds={normal:[[1,420],[3,320],[5,170],[7,70],[14,18],[30,2]]};
 const prices={normal:5,week:19,month:49};
-const names={device:'Доп. устройства',refund:'Возврат',deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Прокрутка'};
+const names={referral:'Реферальный бонус',credit:'Начисление',device:'Доп. устройства',refund:'Возврат',deposit:'Пополнение',week:'Неделя',month:'Месяц',normal:'Прокрутка'};
 const colors={1:'#007fdc',3:'#123ed5',5:'#6d13ce',7:'#ce075e',14:'#e74800',30:'#d88600'};
 const lights={1:'#00caff',3:'#347aff',5:'#ae47ff',7:'#ff167a',14:'#ff6505',30:'#ffca12'};
 const label=n=>n+' '+(n===1?'день':n===3?'дня':'дней');
@@ -267,6 +267,7 @@ async function topup(order){
      if(!url||!r.pending||r.pending.nonce!==order.nonce||r.pending.amount!==order.amount)throw Error();
      dialog('Счёт на '+order.amount+' ₽','<p>После оплаты вернитесь сюда и проверьте зачисление.</p><button id="verify">Проверить поступление</button>','Открыть ЮKassa',()=>parent.openPayment(url));
      $('verify').onclick=()=>topup(r.pending);
+
    }else{
      $('status').textContent=r.status==='wallet_funded'?'Платёж обработан. Баланс '+money(r.balance_minor):'Счёт отменён. Баланс '+money(r.balance_minor);
    }
@@ -275,6 +276,17 @@ async function topup(order){
    $('status').textContent='Нет подтверждения. Обновите баланс и проверьте счёт перед повторной оплатой.';
  }finally{busy=false;render()}
 }
+// On return from the provider read the ledger once. Never submit an order on focus.
+document.addEventListener?.('visibilitychange',async()=>{
+ if(document.hidden||busy||!state?.pending||!allowed()||!sheet.open||!$('verify'))return;
+ const prev=state.pending.nonce,button=$('accept');
+ if(button)button.disabled=true;
+ await run();
+ if(!state||state.pending?.nonce!==prev){
+   if(sheet.open&&$('verify'))sheet.close();
+   $('status').textContent=state?'Баланс '+money(state.balance_minor)+' · проверьте историю операций.':'Обновите баланс и проверьте счёт.';
+ }else if(button)button.disabled=false;
+});
 $('fund').onclick=()=>{
  if(!state)return run();
  if(state.pending)return topup(state.pending);
